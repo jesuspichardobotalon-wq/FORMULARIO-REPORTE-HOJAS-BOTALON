@@ -28,8 +28,9 @@
         </button>
         <div id="tracePanelBody" class="trace-panel-body" style="display: none;">
           <div class="trace-tabs">
-            <button type="button" id="tabBtnDash" class="trace-tab-btn active" onclick="cambiarTabTrazabilidad('dash')">📊 DASHBOARD MES</button>
-            <button type="button" id="tabBtnStock" class="trace-tab-btn" onclick="cambiarTabTrazabilidad('stock')">📦 POR FORMATO</button>
+            <button type="button" id="tabBtnDash" class="trace-tab-btn active" onclick="cambiarTabTrazabilidad('dash')">📊 MES</button>
+            <button type="button" id="tabBtnPend" class="trace-tab-btn" onclick="cambiarTabTrazabilidad('pend')">⏳ PEND. (<span id="pendCountBadge">0</span>)</button>
+            <button type="button" id="tabBtnStock" class="trace-tab-btn" onclick="cambiarTabTrazabilidad('stock')">📦 FORMATO</button>
             <button type="button" id="tabBtnMovs" class="trace-tab-btn" onclick="cambiarTabTrazabilidad('movs')">🔄 HISTORIAL</button>
             <button type="button" class="trace-refresh-btn" onclick="cargarTrazabilidad(true)" title="ACTUALIZAR">↻</button>
           </div>
@@ -38,6 +39,11 @@
             <div class="dash-controls-row">
               <label for="dashMesSelect" style="margin:0; font-size:0.75rem; white-space:nowrap;">📅 MES:</label>
               <select id="dashMesSelect" class="dash-month-select" onchange="renderizarDashboardMensual()"></select>
+              <select id="dashUnidadSelect" class="dash-month-select" style="max-width: 120px;" onchange="renderizarDashboardMensual()">
+                <option value="RESMAS" selected>RESMAS</option>
+                <option value="PAQUETES">PAQUETES</option>
+                <option value="HOJAS SUELTAS">HOJAS SUELTAS</option>
+              </select>
             </div>
             <div class="dash-kpi-grid">
               <div class="dash-kpi-card">
@@ -54,10 +60,21 @@
             </div>
           </div>
 
+          <div id="tracePendView" class="trace-list" style="display: none;">
+            <div class="trace-item"><div class="trace-item-sub">CARGANDO PENDIENTES...</div></div>
+          </div>
+
           <div id="traceStockList" class="trace-list" style="display: none;">
             <div class="trace-item"><div class="trace-item-sub">CARGANDO STOCK EN VIVO...</div></div>
           </div>
-          <div id="traceMovsList" class="trace-list" style="display: none;"></div>
+
+          <div id="traceMovsView" style="display: none;">
+            <div class="search-row">
+              <input type="text" id="histSearchInput" class="search-input" placeholder="BUSCAR POR LOTE, ID, GALPÓN O ARTÍCULO...">
+              <button type="button" class="btn-search" onclick="buscarHistorial()">🔍 BUSCAR</button>
+            </div>
+            <div id="traceMovsList" class="trace-list"></div>
+          </div>
         </div>
       </div>
 
@@ -471,6 +488,7 @@
     let fotosLista = [];
     let stockHojasCache = [];
     let movimientosCache = [];
+    let pendientesCache = [];
     let consumoMensualCache = {};
     let mesesDisponiblesCache = [];
 
@@ -578,6 +596,48 @@
       actualizarPreviewTexto();
     }
 
+    function guardarPreferenciasUsuario() {
+      try {
+        localStorage.setItem("botalon_resp", getVal("responsable", "JESUS PICHARDO"));
+        localStorage.setItem("botalon_resp_otro", getVal("responsable_otro", ""));
+        localStorage.setItem("botalon_sede", getVal("sede", "ARAURE"));
+      } catch (e) {}
+    }
+
+    function restaurarPreferenciasUsuario() {
+      try {
+        const savedResp = localStorage.getItem("botalon_resp");
+        const savedOtro = localStorage.getItem("botalon_resp_otro");
+        const savedSede = localStorage.getItem("botalon_sede");
+
+        const selResp = document.getElementById("responsable");
+        if (savedResp && selResp && Array.from(selResp.options).some(o => o.value === savedResp)) {
+          selResp.value = savedResp;
+          if (savedResp === "OTRO" && savedOtro) {
+            document.getElementById("responsable_otro").value = savedOtro;
+          }
+          toggleOtroCampo("responsable", "group_responsable_otro");
+        } else if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user && selResp) {
+          const tgUser = window.Telegram.WebApp.initDataUnsafe.user;
+          const tgName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ").toUpperCase().trim();
+          if (tgName) {
+            const matchOpt = Array.from(selResp.options).find(o => tgName.includes(o.value) && o.value !== "OTRO");
+            if (matchOpt) {
+              selResp.value = matchOpt.value;
+            } else {
+              selResp.value = "OTRO";
+              document.getElementById("responsable_otro").value = tgName;
+              toggleOtroCampo("responsable", "group_responsable_otro");
+            }
+          }
+        }
+
+        if (savedSede) {
+          document.getElementById("sede").value = savedSede;
+        }
+      } catch (e) {}
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       poblarSelectsUbicacion();
       setFechaActual();
@@ -586,10 +646,27 @@
         window.Telegram.WebApp.expand();
       }
 
+      restaurarPreferenciasUsuario();
+
       const selResp = document.getElementById("responsable");
       if (selResp) {
         selResp.addEventListener("change", function () {
           toggleOtroCampo("responsable", "group_responsable_otro");
+          guardarPreferenciasUsuario();
+        });
+      }
+      const inpOtro = document.getElementById("responsable_otro");
+      if (inpOtro) inpOtro.addEventListener("input", guardarPreferenciasUsuario);
+      const inpSede = document.getElementById("sede");
+      if (inpSede) inpSede.addEventListener("input", guardarPreferenciasUsuario);
+
+      const histInput = document.getElementById("histSearchInput");
+      if (histInput) {
+        histInput.addEventListener("keydown", function (ev) {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            buscarHistorial();
+          }
         });
       }
 
@@ -617,9 +694,11 @@
 
     function cambiarTabTrazabilidad(tab) {
       document.getElementById("traceDashView").style.display = tab === 'dash' ? "block" : "none";
+      document.getElementById("tracePendView").style.display = tab === 'pend' ? "flex" : "none";
       document.getElementById("traceStockList").style.display = tab === 'stock' ? "flex" : "none";
-      document.getElementById("traceMovsList").style.display = tab === 'movs' ? "flex" : "none";
+      document.getElementById("traceMovsView").style.display = tab === 'movs' ? "block" : "none";
       document.getElementById("tabBtnDash").classList.toggle("active", tab === 'dash');
+      document.getElementById("tabBtnPend").classList.toggle("active", tab === 'pend');
       document.getElementById("tabBtnStock").classList.toggle("active", tab === 'stock');
       document.getElementById("tabBtnMovs").classList.toggle("active", tab === 'movs');
     }
@@ -647,6 +726,7 @@
           if (!data || !data.success) return;
           stockHojasCache = Array.isArray(data.stock_hojas) ? data.stock_hojas : [];
           movimientosCache = Array.isArray(data.ultimos_movimientos) ? data.ultimos_movimientos : [];
+          pendientesCache = Array.isArray(data.pendientes) ? data.pendientes : [];
           consumoMensualCache = data.consumo_mensual || {};
           mesesDisponiblesCache = Array.isArray(data.meses_disponibles) ? data.meses_disponibles : [];
 
@@ -669,6 +749,7 @@
           }
 
           renderizarDashboardMensual();
+          renderizarPendientes();
           renderizarPanelTrazabilidad();
           actualizarSugerenciaStockHojas();
         })
@@ -681,13 +762,15 @@
 
     function renderizarDashboardMensual() {
       const selMes = document.getElementById("dashMesSelect");
+      const selUnid = document.getElementById("dashUnidadSelect");
       const cont = document.getElementById("dashTablaContainer");
       const kpiDisp = document.getElementById("dashKpiDisponible");
       const kpiMes = document.getElementById("dashKpiMes");
       if (!cont || !selMes) return;
 
       const mes = selMes.value;
-      const filas = consumoMensualCache[mes] || [];
+      const unidadFiltro = selUnid ? selUnid.value : "RESMAS";
+      const filas = (consumoMensualCache[mes] || []).filter(f => (f.unidad || "RESMAS") === unidadFiltro);
 
       let totalDisponible = 0;
       let totalMes = 0;
@@ -696,11 +779,11 @@
         totalMes += (f.recibido || 0);
       });
 
-      if (kpiDisp) kpiDisp.textContent = `${totalDisponible} RESMAS`;
-      if (kpiMes) kpiMes.textContent = `${totalMes} RESMAS`;
+      if (kpiDisp) kpiDisp.textContent = `${totalDisponible} ${unidadFiltro}`;
+      if (kpiMes) kpiMes.textContent = `${totalMes} ${unidadFiltro}`;
 
       if (filas.length === 0) {
-        cont.innerHTML = '<div class="trace-item"><div class="trace-item-sub">SIN MOVIMIENTOS DE RESMAS REGISTRADOS EN ESTE MES.</div></div>';
+        cont.innerHTML = `<div class="trace-item"><div class="trace-item-sub">SIN MOVIMIENTOS DE ${escapeDom(unidadFiltro)} REGISTRADOS EN ESTE MES.</div></div>`;
         return;
       }
 
@@ -729,6 +812,121 @@
           <tbody>${rowsHtml}</tbody>
         </table>
       `;
+    }
+
+    function renderizarPendientes() {
+      const cont = document.getElementById("tracePendView");
+      const badge = document.getElementById("pendCountBadge");
+      if (badge) badge.textContent = pendientesCache.length;
+      if (!cont) return;
+
+      if (pendientesCache.length === 0) {
+        cont.innerHTML = '<div class="trace-item"><div class="trace-item-sub">✅ NO HAY INCIDENCIAS NI ASIGNACIONES PENDIENTES.</div></div>';
+        return;
+      }
+
+      cont.innerHTML = pendientesCache.map((p, idx) => {
+        const ic = p.tipo_modulo === "INCIDENCIAS" ? "⚠️" : "📋";
+        const estadoFinal = p.tipo_modulo === "INCIDENCIAS" ? "RESUELTA / SOLUCIONADA" : "REALIZADO";
+        const labelFinal = p.tipo_modulo === "INCIDENCIAS" ? "✅ RESOLVER" : "✅ REALIZADO";
+        return `
+          <div class="trace-item" style="flex-direction: column; align-items: stretch;">
+            <div class="trace-item-info">
+              <div class="trace-item-title">${ic} ${escapeDom(p.id)} • ${escapeDom(p.area || p.extra || "GENERAL")}</div>
+              <div class="trace-item-sub">${escapeDom(p.detalle || "SIN DETALLE")} (${escapeDom(p.fecha)})</div>
+              <span class="pend-badge">${escapeDom(p.estado)}</span>
+            </div>
+            <div class="pend-actions">
+              <button type="button" class="btn-pend-proc" onclick="cambiarEstadoCaso(${idx}, 'EN PROCESO')">🔄 EN PROCESO</button>
+              <button type="button" class="btn-pend-done" onclick="cambiarEstadoCaso(${idx}, '${estadoFinal}')">${labelFinal}</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function cambiarEstadoCaso(index, nuevoEstado) {
+      const item = pendientesCache[index];
+      if (!item) return;
+
+      let solucion = "";
+      if (nuevoEstado !== "EN PROCESO") {
+        solucion = prompt(`ESCRIBE LA SOLUCIÓN O NOTA DE CIERRE PARA ${item.id} (OPCIONAL):`, "") || "";
+      }
+
+      let respVal = getVal("responsable", "JESUS PICHARDO").toUpperCase();
+      if (respVal === "OTRO") respVal = getVal("responsable_otro", "SOPORTE").toUpperCase();
+
+      const cont = document.getElementById("tracePendView");
+      if (cont) {
+        cont.innerHTML = `<div class="trace-item"><div class="trace-item-sub">⏳ ACTUALIZANDO ${escapeDom(item.id)} A ${escapeDom(nuevoEstado)}...</div></div>`;
+      }
+
+      fetch(SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          accion: "ACTUALIZAR_ESTADO",
+          tipo_modulo: item.tipo_modulo,
+          id_trazabilidad: item.id,
+          fila: item.fila,
+          nuevo_estado: nuevoEstado,
+          solucion: solucion.toUpperCase(),
+          responsable: respVal
+        })
+      })
+        .then(r => r.json())
+        .then(res => {
+          if (res && res.success) {
+            cargarTrazabilidad(true);
+          } else {
+            alert("ERROR ACTUALIZANDO ESTADO: " + ((res && res.error) || "DESCONOCIDO"));
+            cargarTrazabilidad(true);
+          }
+        })
+        .catch(() => {
+          cargarTrazabilidad(true);
+        });
+    }
+
+    function buscarHistorial() {
+      const q = getVal("histSearchInput", "");
+      const movsList = document.getElementById("traceMovsList");
+      if (!q) {
+        renderizarPanelTrazabilidad();
+        return;
+      }
+      if (movsList) {
+        movsList.innerHTML = `<div class="trace-item"><div class="trace-item-sub">🔍 BUSCANDO "${escapeDom(q)}"...</div></div>`;
+      }
+
+      fetch(SCRIPT_URL + "?action=buscar&q=" + encodeURIComponent(q))
+        .then(r => r.json())
+        .then(data => {
+          if (!data || !data.success) return;
+          const res = Array.isArray(data.resultados) ? data.resultados : [];
+          if (!movsList) return;
+          if (res.length === 0) {
+            movsList.innerHTML = `<div class="trace-item"><div class="trace-item-sub">SIN COINCIDENCIAS PARA "${escapeDom(q)}".</div></div>`;
+            return;
+          }
+          movsList.innerHTML = res.map(m => {
+            const ruta = m.origen ? `${escapeDom(m.origen)} ➔ ${escapeDom(m.destino || "N/A")}` : `➔ ${escapeDom(m.destino || "N/A")}`;
+            const loteTag = m.lote ? ` | LOTE: ${escapeDom(m.lote)}` : "";
+            const cantTag = m.cantidad && m.cantidad.trim() ? ` (${escapeDom(m.cantidad.trim())})` : "";
+            return `
+              <div class="trace-item">
+                <div class="trace-item-info">
+                  <div class="trace-item-title">${escapeDom(m.modulo)} • ${ruta}${cantTag}</div>
+                  <div class="trace-item-sub">${escapeDom(m.detalle)} | ${escapeDom(m.fecha)}${loteTag} | ID: ${escapeDom(m.id)}</div>
+                </div>
+              </div>
+            `;
+          }).join("");
+        })
+        .catch(() => {
+          if (movsList) movsList.innerHTML = '<div class="trace-item"><div class="trace-item-sub">ERROR AL BUSCAR EN EL SERVIDOR.</div></div>';
+        });
     }
 
     function escapeDom(str) {
@@ -990,6 +1188,7 @@
     function limpiarFormulario() {
       const moduloActual = getVal("tipo_reporte", "CONTROL_HOJAS");
       const respActual = getVal("responsable", "JESUS PICHARDO");
+      const respOtroActual = getVal("responsable_otro", "");
       const sedeActual = getVal("sede", "ARAURE");
 
       document.getElementById("reporteForm").reset();
@@ -997,6 +1196,11 @@
       document.getElementById("responsable").value = respActual;
       document.getElementById("sede").value = sedeActual;
       document.querySelectorAll('[id^="group_"]').forEach(g => g.style.display = "none");
+
+      if (respActual === "OTRO") {
+        document.getElementById("responsable_otro").value = respOtroActual;
+        toggleOtroCampo("responsable", "group_responsable_otro");
+      }
 
       fotosLista = [];
       renderizarPreviews();
@@ -1181,12 +1385,31 @@ ${tags.join(" ")}`;
 
       const btn = document.getElementById("btnSubmit");
       const status = document.getElementById("statusMsg");
+      const modulo = getVal("tipo_reporte", "CONTROL_HOJAS");
+
+      const areaHojasPre = getUbicacionResuelta("hojas_area", "hojas_area_otra", "N/A");
+      const origenHojasPre = getUbicacionResuelta("hojas_origen", "hojas_origen_otro", "N/A");
+      const origenTrasladoPre = getUbicacionResuelta("traslado_origen", "traslado_origen_otro", "N/A");
+      const destinoTrasladoPre = getUbicacionResuelta("traslado_destino", "traslado_destino_otro", "N/A");
+
+      if (modulo === "CONTROL_HOJAS") {
+        if (origenHojasPre === "N/A" && areaHojasPre === "N/A") {
+          if (!confirm("⚠️ NO HAS SELECCIONADO ORIGEN NI DESTINO.\n¿DESEAS ENVIAR EL REPORTE ASÍ?")) return;
+        } else if (origenHojasPre !== "N/A" && origenHojasPre === areaHojasPre) {
+          if (!confirm(`⚠️ EL ORIGEN Y DESTINO SON IGUALES (${origenHojasPre}).\n¿DESEAS CONTINUAR?`)) return;
+        }
+      } else if (modulo === "TRASLADOS_ENVIOS") {
+        if (origenTrasladoPre === "N/A" && destinoTrasladoPre === "N/A") {
+          if (!confirm("⚠️ NO HAS SELECCIONADO ORIGEN NI DESTINO DEL TRASLADO.\n¿DESEAS ENVIARLO ASÍ?")) return;
+        }
+      }
+
+      guardarPreferenciasUsuario();
 
       btn.disabled = true;
       btn.textContent = "⏳ ENVIANDO REPORTE...";
       status.style.display = "none";
 
-      const modulo = getVal("tipo_reporte", "CONTROL_HOJAS");
       const idTrazabilidad = generarIdLocal(modulo);
 
       const areaHojas = getUbicacionResuelta("hojas_area", "hojas_area_otra", "N/A");
@@ -1281,10 +1504,7 @@ ${tags.join(" ")}`;
           window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
         }
 
-        fotosLista = [];
-        renderizarPreviews();
-        setFechaActual();
-        actualizarPreviewTexto();
+        limpiarFormulario();
         cargarTrazabilidad(false);
 
         btn.disabled = false;
