@@ -17,6 +17,9 @@ var SPREADSHEET_ID = PropertiesService.getScriptProperties().getProperty("SPREAD
 // ID de la Carpeta de Google Drive para respaldar fotos (Opcional, si se deja vacío crea una automáticamente)
 var DRIVE_FOLDER_ID = PropertiesService.getScriptProperties().getProperty("DRIVE_FOLDER_ID") || "";
 
+// Umbral mínimo de resmas para disparar alerta automática de stock bajo en Telegram
+var UMBRAL_STOCK_BAJO = 5;
+
 // =============================================================================
 // 2. CONFIGURACIÓN DE DESTINOS POR MÓDULO (GRUPOS DE TELEGRAM Y PESTAÑAS)
 // =============================================================================
@@ -77,6 +80,16 @@ function doGet(e) {
       return createJsonResponse(obtenerResumenTrazabilidad());
     }
 
+    if (action === "buscar") {
+      var q = (e && e.parameter && e.parameter.q) ? String(e.parameter.q) : "";
+      return createJsonResponse(buscarMovimientosTrazabilidad(q));
+    }
+
+    if (action === "resumen") {
+      var resEnvio = enviarResumenProgramadoTelegram();
+      return createJsonResponse({ success: true, mensaje: "Resumen enviado a Telegram", detalle: resEnvio });
+    }
+
     return createJsonResponse({
       status: "activo",
       sistema: "EL BOTALÓN - Servidor de Reportes y Trazabilidad",
@@ -121,6 +134,11 @@ function doPost(e) {
       data = JSON.parse(raw);
     } catch (parseErr) {
       return createJsonResponse({ success: false, error: "Formato JSON inválido." });
+    }
+
+    // Acción especial: actualizar estado de una Incidencia o Asignación pendiente
+    if (data.accion === "ACTUALIZAR_ESTADO") {
+      return createJsonResponse(actualizarEstadoPendiente(data));
     }
 
     var tipoReporte = data.tipo_reporte || "CONTROL_HOJAS";
@@ -173,6 +191,7 @@ function doPost(e) {
     var respuestaTelegram = sendTelegramMessage(mensajeTelegram, configDestino.chatId, configDestino.topicId);
     var telegramOk = false;
     var telegramError = "";
+    var alertaStockEnviada = false;
 
     // 5. Verificar respuesta de Telegram y enviar fotos adjuntas
     try {
@@ -181,9 +200,15 @@ function doPost(e) {
       if (!telegramOk) {
         telegramError = jsonResp.description || respuestaTelegram;
         Logger.log("Error Telegram sendMessage: " + telegramError);
-      } else if (data.imagenes && data.imagenes.length > 0) {
-        var replyId = jsonResp.result.message_id;
-        sendTelegramPhotos(data.imagenes, configDestino.chatId, configDestino.topicId, replyId);
+      } else {
+        if (data.imagenes && data.imagenes.length > 0) {
+          var replyId = jsonResp.result.message_id;
+          sendTelegramPhotos(data.imagenes, configDestino.chatId, configDestino.topicId, replyId);
+        }
+        // 6. Verificar alerta de stock bajo al sacar hojas de un galpón/almacén
+        if (tipoReporte === "CONTROL_HOJAS" && esUbicacionAlmacenable(data.hojas_origen)) {
+          alertaStockEnviada = verificarAlertaStockBajo(data, configDestino);
+        }
       }
     } catch (eFoto) {
       telegramError = eFoto.toString();
@@ -197,7 +222,8 @@ function doPost(e) {
       sheet_guardado: sheetGuardado,
       drive_url: driveFolderUrl,
       telegram_ok: telegramOk,
-      telegram_error: telegramError
+      telegram_error: telegramError,
+      alerta_stock_bajo: alertaStockEnviada
     });
 
   } catch (err) {
@@ -772,6 +798,52 @@ function extraerMesClave(fechaReporte, marcaTemporal, tz) {
   return Utilities.formatDate(new Date(), tz, "yyyy-MM");
 }
 
+function obtenerPendientes(ss) {
+  var pendientes = [];
+  var configs = [
+    { tab: "INCIDENCIAS", tipo: "INCIDENCIAS", colEstado: "ESTADO", colArea: "GALPÓN / AFECTADO", colDesc: "DESCRIPCIÓN", colPrio: "PRIORIDAD" },
+    { tab: "ASIGNACIONES", tipo: "ASIGNACIONES", colEstado: "STATUS", colArea: "GALPÓN / UBICACIÓN", colDesc: "DESCRIPCIÓN", colPrio: "ASIGNADO A" }
+  ];
+
+  for (var c = 0; c < configs.length; c++) {
+    var cfg = configs[c];
+    var sh = ss.getSheetByName(cfg.tab);
+    if (!sh || sh.getLastRow() <= 1) continue;
+
+    var data = sh.getDataRange().getValues();
+    var hdr = data[0].map(function (h) { return toUpperSafe(h); });
+    var idx = function (name) { return hdr.indexOf(name); };
+
+    var iEst = idx(cfg.colEstado);
+    var iId = idx("ID TRAZABILIDAD");
+    var iFecha = idx("FECHA/HORA REPORTE");
+    var iResp = idx("REGISTRADO POR");
+    var iArea = idx(cfg.colArea);
+    var iDesc = idx(cfg.colDesc);
+    var iPrio = idx(cfg.colPrio);
+
+    if (iEst < 0) continue;
+
+    for (var r = data.length - 1; r >= 1; r--) {
+      var est = toUpperSafe(data[r][iEst]);
+      if (!est || est.indexOf("PENDIENTE") !== -1 || est.indexOf("ABIERTA") !== -1 || est.indexOf("EN PROCESO") !== -1) {
+        pendientes.push({
+          tipo_modulo: cfg.tipo,
+          fila: r + 1,
+          id: (iId >= 0 && data[r][iId]) ? toUpperSafe(data[r][iId]) : (cfg.tipo.slice(0, 3) + "-F" + (r + 1)),
+          fecha: iFecha >= 0 ? String(data[r][iFecha]).replace("T", " ") : "",
+          responsable: iResp >= 0 ? toUpperSafe(data[r][iResp]) : "",
+          area: iArea >= 0 ? toUpperSafe(data[r][iArea]) : "",
+          extra: iPrio >= 0 ? toUpperSafe(data[r][iPrio]) : "",
+          detalle: iDesc >= 0 ? toUpperSafe(data[r][iDesc]) : "",
+          estado: est || "PENDIENTE"
+        });
+      }
+    }
+  }
+  return pendientes;
+}
+
 function obtenerResumenTrazabilidad() {
   var ss = getOrCreateSpreadsheet();
   if (!ss) return { success: false, error: "No se pudo abrir el Spreadsheet." };
@@ -782,8 +854,9 @@ function obtenerResumenTrazabilidad() {
   mesesSet[mesActual] = true;
 
   var stockMap = {};
-  var stockAreaMap = {};
-  var mensualMap = {}; // { "2026-12": { "GALPÓN 6": { ubicacion, recibido, enviado } } }
+  var stockAreaUnitMap = {}; // ubicacion||unidad -> { ubicacion, unidad, entradas, salidas }
+  var mensualMap = {}; // mesKey -> { ubicacion||unidad: { ubicacion, unidad, recibido, enviado } }
+  var unidadesSet = { "RESMAS": true };
   var ultimosHojas = [];
   var sheetHojas = ss.getSheetByName("CONTROL HOJAS");
 
@@ -809,13 +882,14 @@ function obtenerResumenTrazabilidad() {
       var dest = iDest >= 0 ? toUpperSafe(row[iDest]) : "";
       var orig = iOrig >= 0 ? toUpperSafe(row[iOrig]) : "";
       var tipoHoja = iTipo >= 0 ? toUpperSafe(row[iTipo]) : "";
-      var unidad = iUnid >= 0 ? toUpperSafe(row[iUnid]) : "RESMAS";
+      var unidad = (iUnid >= 0 && row[iUnid]) ? toUpperSafe(row[iUnid]) : "RESMAS";
       var cant = iCant >= 0 ? toNumericSafe(row[iCant], 0) : 0;
       var mov = iMov >= 0 ? toUpperSafe(row[iMov]) : "";
       var mesKey = extraerMesClave(iFecha >= 0 ? row[iFecha] : "", iMarca >= 0 ? row[iMarca] : "", tz);
 
       if (!tipoHoja || cant <= 0) continue;
 
+      unidadesSet[unidad] = true;
       mesesSet[mesKey] = true;
       if (!mensualMap[mesKey]) mensualMap[mesKey] = {};
 
@@ -826,17 +900,16 @@ function obtenerResumenTrazabilidad() {
         }
         stockMap[keyDest].entradas += cant;
 
-        if (!stockAreaMap[dest]) {
-          stockAreaMap[dest] = { ubicacion: dest, entradas: 0, salidas: 0, disponible: 0 };
+        var keyAU_Dest = dest + "||" + unidad;
+        if (!stockAreaUnitMap[keyAU_Dest]) {
+          stockAreaUnitMap[keyAU_Dest] = { ubicacion: dest, unidad: unidad, entradas: 0, salidas: 0 };
         }
-        if (unidad.indexOf("RESMA") !== -1) {
-          stockAreaMap[dest].entradas += cant;
+        stockAreaUnitMap[keyAU_Dest].entradas += cant;
 
-          if (!mensualMap[mesKey][dest]) {
-            mensualMap[mesKey][dest] = { ubicacion: dest, recibido: 0, enviado: 0 };
-          }
-          mensualMap[mesKey][dest].recibido += cant;
+        if (!mensualMap[mesKey][keyAU_Dest]) {
+          mensualMap[mesKey][keyAU_Dest] = { ubicacion: dest, unidad: unidad, recibido: 0, enviado: 0 };
         }
+        mensualMap[mesKey][keyAU_Dest].recibido += cant;
       }
 
       if (esUbicacionAlmacenable(orig)) {
@@ -846,17 +919,16 @@ function obtenerResumenTrazabilidad() {
         }
         stockMap[keyOrig].salidas += cant;
 
-        if (!stockAreaMap[orig]) {
-          stockAreaMap[orig] = { ubicacion: orig, entradas: 0, salidas: 0, disponible: 0 };
+        var keyAU_Orig = orig + "||" + unidad;
+        if (!stockAreaUnitMap[keyAU_Orig]) {
+          stockAreaUnitMap[keyAU_Orig] = { ubicacion: orig, unidad: unidad, entradas: 0, salidas: 0 };
         }
-        if (unidad.indexOf("RESMA") !== -1) {
-          stockAreaMap[orig].salidas += cant;
+        stockAreaUnitMap[keyAU_Orig].salidas += cant;
 
-          if (!mensualMap[mesKey][orig]) {
-            mensualMap[mesKey][orig] = { ubicacion: orig, recibido: 0, enviado: 0 };
-          }
-          mensualMap[mesKey][orig].enviado += cant;
+        if (!mensualMap[mesKey][keyAU_Orig]) {
+          mensualMap[mesKey][keyAU_Orig] = { ubicacion: orig, unidad: unidad, recibido: 0, enviado: 0 };
         }
+        mensualMap[mesKey][keyAU_Orig].enviado += cant;
       }
 
       ultimosHojas.push({
@@ -887,11 +959,16 @@ function obtenerResumenTrazabilidad() {
   });
 
   var stockPorArea = [];
-  var areaKeys = Object.keys(stockAreaMap);
-  for (var a = 0; a < areaKeys.length; a++) {
-    var areaItem = stockAreaMap[areaKeys[a]];
-    areaItem.disponible = areaItem.entradas - areaItem.salidas;
-    stockPorArea.push(areaItem);
+  var auKeys = Object.keys(stockAreaUnitMap);
+  for (var a = 0; a < auKeys.length; a++) {
+    var auItem = stockAreaUnitMap[auKeys[a]];
+    stockPorArea.push({
+      ubicacion: auItem.ubicacion,
+      unidad: auItem.unidad,
+      entradas: auItem.entradas,
+      salidas: auItem.salidas,
+      disponible: auItem.entradas - auItem.salidas
+    });
   }
   stockPorArea.sort(function (x, y) { return x.ubicacion.localeCompare(y.ubicacion); });
 
@@ -901,20 +978,22 @@ function obtenerResumenTrazabilidad() {
     var mk = mesesOrdenados[m];
     var objMes = mensualMap[mk] || {};
     var filasMes = [];
-    var unionAreas = {};
+    var unionKeys = {};
     var ak1 = Object.keys(objMes);
-    for (var i1 = 0; i1 < ak1.length; i1++) unionAreas[ak1[i1]] = true;
-    for (var i2 = 0; i2 < areaKeys.length; i2++) unionAreas[areaKeys[i2]] = true;
+    for (var i1 = 0; i1 < ak1.length; i1++) unionKeys[ak1[i1]] = true;
+    for (var i2 = 0; i2 < auKeys.length; i2++) unionKeys[auKeys[i2]] = true;
 
-    var todasAreas = Object.keys(unionAreas).sort();
-    for (var u = 0; u < todasAreas.length; u++) {
-      var nomArea = todasAreas[u];
-      var recMes = objMes[nomArea] ? objMes[nomArea].recibido : 0;
-      var envMes = objMes[nomArea] ? objMes[nomArea].enviado : 0;
-      var dispActual = stockAreaMap[nomArea] ? (stockAreaMap[nomArea].entradas - stockAreaMap[nomArea].salidas) : 0;
+    var todasKeys = Object.keys(unionKeys).sort();
+    for (var u = 0; u < todasKeys.length; u++) {
+      var ku = todasKeys[u];
+      var parts = ku.split("||");
+      var recMes = objMes[ku] ? objMes[ku].recibido : 0;
+      var envMes = objMes[ku] ? objMes[ku].enviado : 0;
+      var dispActual = stockAreaUnitMap[ku] ? (stockAreaUnitMap[ku].entradas - stockAreaUnitMap[ku].salidas) : 0;
       if (recMes > 0 || envMes > 0 || dispActual !== 0) {
         filasMes.push({
-          ubicacion: nomArea,
+          ubicacion: parts[0],
+          unidad: parts[1] || "RESMAS",
           recibido: recMes,
           enviado: envMes,
           disponible: dispActual
@@ -954,12 +1033,216 @@ function obtenerResumenTrazabilidad() {
     success: true,
     mes_actual: mesActual,
     meses_disponibles: mesesOrdenados,
+    unidades_disponibles: Object.keys(unidadesSet),
     stock_hojas: stockLista,
     stock_por_area: stockPorArea,
     consumo_mensual: consumoMensual,
     ultimos_movimientos: movimientos,
+    pendientes: obtenerPendientes(ss),
     actualizado: new Date().toISOString()
   };
+}
+
+function buscarMovimientosTrazabilidad(query) {
+  var ss = getOrCreateSpreadsheet();
+  if (!ss) return { success: false, error: "No se pudo abrir el Spreadsheet." };
+
+  var q = toUpperSafe(query);
+  var resultados = [];
+  var sheetGlobal = ss.getSheetByName("TRAZABILIDAD GLOBAL");
+
+  if (sheetGlobal && sheetGlobal.getLastRow() > 1) {
+    var dataGlob = sheetGlobal.getDataRange().getValues();
+    var hdrGlob = dataGlob[0].map(function (h) { return toUpperSafe(h); });
+    var gIdx = function (name) { return hdrGlob.indexOf(name); };
+
+    for (var g = dataGlob.length - 1; g >= 1; g--) {
+      var gr = dataGlob[g];
+      var textoFila = gr.map(function (c) { return toUpperSafe(c); }).join(" ");
+      if (!q || textoFila.indexOf(q) !== -1) {
+        resultados.push({
+          id: gIdx("ID TRAZABILIDAD") >= 0 ? toUpperSafe(gr[gIdx("ID TRAZABILIDAD")]) : "",
+          fecha: gIdx("FECHA/HORA REPORTE") >= 0 ? String(gr[gIdx("FECHA/HORA REPORTE")]).replace("T", " ") : "",
+          modulo: gIdx("MÓDULO") >= 0 ? toUpperSafe(gr[gIdx("MÓDULO")]) : "",
+          tipo_mov: gIdx("TIPO MOVIMIENTO / PRIORIDAD") >= 0 ? toUpperSafe(gr[gIdx("TIPO MOVIMIENTO / PRIORIDAD")]) : "",
+          origen: gIdx("ORIGEN") >= 0 ? toUpperSafe(gr[gIdx("ORIGEN")]) : "",
+          destino: gIdx("DESTINO / ÁREA") >= 0 ? toUpperSafe(gr[gIdx("DESTINO / ÁREA")]) : "",
+          detalle: gIdx("ARTÍCULO / DETALLE") >= 0 ? toUpperSafe(gr[gIdx("ARTÍCULO / DETALLE")]) : "",
+          cantidad: (gIdx("CANTIDAD") >= 0 ? String(gr[gIdx("CANTIDAD")]) : "") + (gIdx("UNIDAD") >= 0 && gr[gIdx("UNIDAD")] ? " " + gr[gIdx("UNIDAD")] : ""),
+          lote: gIdx("LOTE / REFERENCIA") >= 0 ? toUpperSafe(gr[gIdx("LOTE / REFERENCIA")]) : "",
+          responsable: gIdx("REGISTRADO POR") >= 0 ? toUpperSafe(gr[gIdx("REGISTRADO POR")]) : ""
+        });
+        if (resultados.length >= 40) break;
+      }
+    }
+  }
+
+  return { success: true, query: q, resultados: resultados };
+}
+
+function actualizarEstadoPendiente(data) {
+  var ss = getOrCreateSpreadsheet();
+  if (!ss) return { success: false, error: "No se pudo abrir el Spreadsheet." };
+
+  var tipo = toUpperSafe(data.tipo_modulo);
+  var idTarget = toUpperSafe(data.id_trazabilidad);
+  var filaNum = toNumericSafe(data.fila, 0);
+  var nuevoEstado = toUpperSafe(data.nuevo_estado || "RESUELTA / SOLUCIONADA");
+  var solucion = toUpperSafe(data.solucion || "");
+  var responsable = toUpperSafe(data.responsable || "SOPORTE");
+
+  var configDestino = CONFIG_DESTINOS[tipo];
+  if (!configDestino) return { success: false, error: "Módulo inválido para actualizar estado." };
+
+  var sh = ss.getSheetByName(configDestino.sheetName);
+  if (!sh || sh.getLastRow() <= 1) return { success: false, error: "Pestaña no encontrada o sin datos." };
+
+  var dataRows = sh.getDataRange().getValues();
+  var hdr = dataRows[0].map(function (h) { return toUpperSafe(h); });
+  var iId = hdr.indexOf("ID TRAZABILIDAD");
+  var iEst = hdr.indexOf(tipo === "INCIDENCIAS" ? "ESTADO" : "STATUS");
+  var iSol = hdr.indexOf(tipo === "INCIDENCIAS" ? "ACCIÓN/SOLUCIÓN" : "NOTA / OBSERVACIÓN");
+  var iDesc = hdr.indexOf("DESCRIPCIÓN");
+
+  var targetRow = -1;
+  if (idTarget && iId >= 0) {
+    for (var r = 1; r < dataRows.length; r++) {
+      if (toUpperSafe(dataRows[r][iId]) === idTarget) {
+        targetRow = r + 1;
+        break;
+      }
+    }
+  }
+  if (targetRow === -1 && filaNum >= 2 && filaNum <= dataRows.length) {
+    targetRow = filaNum;
+  }
+
+  if (targetRow === -1) {
+    return { success: false, error: "No se encontró el registro " + idTarget };
+  }
+
+  if (iEst >= 0) {
+    sh.getRange(targetRow, iEst + 1).setValue(nuevoEstado);
+  }
+  if (solucion && iSol >= 0) {
+    var prevSol = toUpperSafe(sh.getRange(targetRow, iSol + 1).getValue());
+    var txtSol = prevSol ? (prevSol + " | " + solucion) : solucion;
+    sh.getRange(targetRow, iSol + 1).setValue(txtSol);
+  }
+
+  // Actualizar también en TRAZABILIDAD GLOBAL si existe el ID
+  if (idTarget) {
+    var shGlob = ss.getSheetByName("TRAZABILIDAD GLOBAL");
+    if (shGlob && shGlob.getLastRow() > 1) {
+      var gData = shGlob.getDataRange().getValues();
+      var gHdr = gData[0].map(function (h) { return toUpperSafe(h); });
+      var giId = gHdr.indexOf("ID TRAZABILIDAD");
+      var giEst = gHdr.indexOf("STATUS");
+      if (giId >= 0 && giEst >= 0) {
+        for (var gr = 1; gr < gData.length; gr++) {
+          if (toUpperSafe(gData[gr][giId]) === idTarget) {
+            shGlob.getRange(gr + 1, giEst + 1).setValue(nuevoEstado);
+          }
+        }
+      }
+    }
+  }
+
+  var descRef = iDesc >= 0 ? toUpperSafe(dataRows[targetRow - 1][iDesc]) : "";
+  var icono = nuevoEstado.indexOf("PROCESO") !== -1 ? "🔄" : "✅";
+  var msgUpdate =
+    icono + " <b>[ACTUALIZACIÓN DE ESTADO - " + escapeHtml(configDestino.sheetName) + "]</b>\n" +
+    "🔖 <b>ID:</b> <code>" + escapeHtml(idTarget || ("FILA-" + targetRow)) + "</code>\n" +
+    "📊 <b>NUEVO ESTADO:</b> " + escapeHtml(nuevoEstado) + "\n" +
+    "👤 <b>ACTUALIZADO POR:</b> " + escapeHtml(responsable) +
+    (descRef ? "\n🔍 <b>CASO:</b> " + escapeHtml(descRef) : "") +
+    (solucion ? "\n🔧 <b>SOLUCIÓN / NOTA:</b> " + escapeHtml(solucion) : "");
+
+  sendTelegramMessage(msgUpdate, configDestino.chatId, configDestino.topicId);
+
+  return { success: true, id_trazabilidad: idTarget, nuevo_estado: nuevoEstado };
+}
+
+function verificarAlertaStockBajo(data, configDestino) {
+  try {
+    var resumen = obtenerResumenTrazabilidad();
+    if (!resumen.success || !resumen.stock_hojas) return false;
+
+    var orig = toUpperSafe(data.hojas_origen);
+    var tipoHoja = toUpperSafe(data.hojas_tipo);
+    var unidad = toUpperSafe(data.hojas_unidad || "RESMAS");
+    if (unidad.indexOf("RESMA") === -1) return false;
+
+    for (var i = 0; i < resumen.stock_hojas.length; i++) {
+      var s = resumen.stock_hojas[i];
+      if (s.ubicacion === orig && s.tipo === tipoHoja && s.unidad === unidad) {
+        if (s.disponible <= UMBRAL_STOCK_BAJO) {
+          var nivel = s.disponible <= 0 ? "🔴 <b>SIN STOCK / NEGATIVO</b>" : "🟡 <b>STOCK BAJO</b>";
+          var alertaMsg =
+            "⚠️ <b>[ALERTA AUTOMÁTICA DE INVENTARIO DE HOJAS]</b>\n" +
+            nivel + "\n" +
+            "📍 <b>UBICACIÓN:</b> " + escapeHtml(orig) + "\n" +
+            "📦 <b>FORMATO:</b> " + escapeHtml(tipoHoja) + "\n" +
+            "🔢 <b>DISPONIBLE ACTUAL:</b> " + s.disponible + " " + escapeHtml(unidad) + "\n" +
+            "💡 <i>Se recomienda reabastecer este galpón/área.</i>";
+          sendTelegramMessage(alertaMsg, configDestino.chatId, configDestino.topicId);
+          return true;
+        }
+        break;
+      }
+    }
+  } catch (e) {
+    Logger.log("Error verificando stock bajo: " + e.toString());
+  }
+  return false;
+}
+
+function enviarResumenProgramadoTelegram() {
+  var resumen = obtenerResumenTrazabilidad();
+  if (!resumen.success) return "Error obteniendo resumen";
+
+  var stockLineas = [];
+  var areas = resumen.stock_por_area || [];
+  for (var i = 0; i < areas.length; i++) {
+    var a = areas[i];
+    if (a.unidad.indexOf("RESMA") !== -1) {
+      var ic = a.disponible <= 0 ? "🔴" : (a.disponible <= UMBRAL_STOCK_BAJO ? "🟡" : "🟢");
+      stockLineas.push(ic + " <b>" + escapeHtml(a.ubicacion) + ":</b> " + a.disponible + " RESMAS");
+    }
+  }
+
+  var pendientes = resumen.pendientes || [];
+  var incPend = pendientes.filter(function (p) { return p.tipo_modulo === "INCIDENCIAS"; }).length;
+  var asigPend = pendientes.filter(function (p) { return p.tipo_modulo === "ASIGNACIONES"; }).length;
+
+  var msg =
+    "📊 <b>[RESUMEN OPERATIVO AUTOMÁTICO - EL BOTALÓN]</b>\n" +
+    "📅 <b>MES:</b> " + escapeHtml(resumen.mes_actual) + "\n" +
+    "──────────────────────────────\n" +
+    "📄 <b>DISPONIBILIDAD DE HOJAS (RESMAS):</b>\n" +
+    (stockLineas.length > 0 ? stockLineas.join("\n") : "SIN STOCK REGISTRADO AÚN.") + "\n" +
+    "──────────────────────────────\n" +
+    "⏳ <b>CASOS PENDIENTES:</b>\n" +
+    "⚠️ Incidencias abiertas: <b>" + incPend + "</b>\n" +
+    "📋 Asignaciones pendientes: <b>" + asigPend + "</b>";
+
+  var destino = CONFIG_DESTINOS["REPORTE_SOPORTE"];
+  return sendTelegramMessage(msg, destino.chatId, destino.topicId);
+}
+
+function instalarTriggerSemanalViernes() {
+  var triggers = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === "enviarResumenProgramadoTelegram") {
+      ScriptApp.deleteTrigger(triggers[i]);
+    }
+  }
+  ScriptApp.newTrigger("enviarResumenProgramadoTelegram")
+    .timeBased()
+    .onWeekDay(ScriptApp.WeekDay.FRIDAY)
+    .atHour(16)
+    .create();
+  Logger.log("✅ Trigger semanal configurado para enviar resumen cada viernes a las 4:00 PM.");
 }
 
 // =============================================================================
