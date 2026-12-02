@@ -20,11 +20,52 @@
     </div>
 
     <form id="reporteForm">
+      <!-- PANEL DESPLEGABLE DE DASHBOARD, STOCK EN VIVO Y TRAZABILIDAD -->
+      <div class="trace-panel-wrapper">
+        <button type="button" class="trace-toggle-btn" onclick="toggleTracePanel()">
+          <span>📊 DASHBOARD MENSUAL, STOCK Y TRAZABILIDAD</span>
+          <span id="traceToggleArrow">▼</span>
+        </button>
+        <div id="tracePanelBody" class="trace-panel-body" style="display: none;">
+          <div class="trace-tabs">
+            <button type="button" id="tabBtnDash" class="trace-tab-btn active" onclick="cambiarTabTrazabilidad('dash')">📊 DASHBOARD MES</button>
+            <button type="button" id="tabBtnStock" class="trace-tab-btn" onclick="cambiarTabTrazabilidad('stock')">📦 POR FORMATO</button>
+            <button type="button" id="tabBtnMovs" class="trace-tab-btn" onclick="cambiarTabTrazabilidad('movs')">🔄 HISTORIAL</button>
+            <button type="button" class="trace-refresh-btn" onclick="cargarTrazabilidad(true)" title="ACTUALIZAR">↻</button>
+          </div>
+
+          <div id="traceDashView">
+            <div class="dash-controls-row">
+              <label for="dashMesSelect" style="margin:0; font-size:0.75rem; white-space:nowrap;">📅 MES:</label>
+              <select id="dashMesSelect" class="dash-month-select" onchange="renderizarDashboardMensual()"></select>
+            </div>
+            <div class="dash-kpi-grid">
+              <div class="dash-kpi-card">
+                <div class="dash-kpi-label">DISPONIBLE TOTAL EN GALPONES</div>
+                <div id="dashKpiDisponible" class="dash-kpi-value ok">0 RESMAS</div>
+              </div>
+              <div class="dash-kpi-card">
+                <div class="dash-kpi-label">ENTREGADO / RECIBIDO EN EL MES</div>
+                <div id="dashKpiMes" class="dash-kpi-value blue">0 RESMAS</div>
+              </div>
+            </div>
+            <div id="dashTablaContainer" class="dash-table-wrap">
+              <div class="trace-item"><div class="trace-item-sub">CARGANDO DASHBOARD MENSUAL...</div></div>
+            </div>
+          </div>
+
+          <div id="traceStockList" class="trace-list" style="display: none;">
+            <div class="trace-item"><div class="trace-item-sub">CARGANDO STOCK EN VIVO...</div></div>
+          </div>
+          <div id="traceMovsList" class="trace-list" style="display: none;"></div>
+        </div>
+      </div>
+
       <!-- SELECTOR DINÁMICO DE MÓDULO -->
       <div class="modulo-selector-card">
-        <label for="tipo_reporte">SELECCIONE EL TIPO DE REPORTE:</label>
+        <label for="tipo_reporte">📋 SELECCIONE EL TIPO DE REPORTE:</label>
         <select id="tipo_reporte" class="modulo-select" onchange="cambiarModulo()">
-          <option value="CONTROL_HOJAS" selected>📄 CONTROL DE HOJAS DESPACHADAS</option>
+          <option value="CONTROL_HOJAS" selected>📄 CONTROL DE HOJAS Y TRAZABILIDAD</option>
           <option value="ASIGNACIONES">📋 ASIGNACIONES DE TAREAS</option>
           <option value="TRASLADOS_ENVIOS">🚚 TRASLADOS Y ENVÍOS</option>
           <option value="REPORTE_SOPORTE">🛠️ REPORTE DIARIO DE ACTIVIDADES (SOPORTE)</option>
@@ -66,44 +107,42 @@
       </div>
 
       <!-- ========================================== -->
-      <!-- 1. SECCIÓN: CONTROL DE HOJAS               -->
+      <!-- 1. SECCIÓN: CONTROL DE HOJAS Y TRAZABILIDAD -->
       <!-- ========================================== -->
       <div id="seccion_hojas" class="card-section active-section">
-        <p class="section-title">📄 DESPACHO Y CONTROL DE HOJAS</p>
-
-        <div class="form-row">
-          <div class="form-group flex-1">
-            <label for="hojas_area">ÁREA / GALPÓN DESTINO</label>
-            <select id="hojas_area">
-              <option value="">SELECCIONE GALPÓN...</option>
-              <option value="GALPÓN 1">GALPÓN 1</option>
-              <option value="GALPÓN 2">GALPÓN 2</option>
-              <option value="GALPÓN 3">GALPÓN 3</option>
-              <option value="GALPÓN 4">GALPÓN 4</option>
-              <option value="GALPÓN 5">GALPÓN 5</option>
-              <option value="GALPÓN 6">GALPÓN 6</option>
-              <option value="GALPÓN 7">GALPÓN 7</option>
-              <option value="GALPÓN 8">GALPÓN 8</option>
-              <option value="GALPÓN 9">GALPÓN 9</option>
-              <option value="GALPÓN 10">GALPÓN 10</option>
-              <option value="GALPÓN 11">GALPÓN 11</option>
-              <option value="GALPÓN 12">GALPÓN 12</option>
-              <option value="GALPÓN 13">GALPÓN 13</option>
-              <option value="GALPÓN 14">GALPÓN 14</option>
-              <option value="GALPÓN 15">GALPÓN 15</option>
-              <option value="OTRO">OTRA ÁREA (ESPECIFICAR)</option>
-            </select>
-          </div>
-          <div class="form-group flex-1" id="group_hojas_otra_area" style="display: none;">
-            <label for="hojas_area_otra">ESPECIFIQUE EL ÁREA</label>
-            <input type="text" id="hojas_area_otra" placeholder="NOMBRE DEL ÁREA U OFICINA">
-          </div>
+        <div class="flow-header-row">
+          <p class="section-title" style="margin: 0;">📄 CONTROL Y TRAZABILIDAD DE HOJAS</p>
+          <button type="button" class="btn-swap" onclick="intercambiarUbicaciones('hojas_origen', 'hojas_area')" title="INTERCAMBIAR ORIGEN Y DESTINO">⇄ INVERTIR</button>
         </div>
 
         <div class="form-row">
           <div class="form-group flex-1">
+            <label for="hojas_origen">📍 ORIGEN (DE DÓNDE SALE / PROVEEDOR)</label>
+            <select id="hojas_origen" class="ubicacion-select" data-preset="origen" onchange="toggleOtroCampo('hojas_origen', 'group_hojas_otro_origen'); actualizarSugerenciaStockHojas();"></select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="hojas_area">🎯 DESTINO (A DÓNDE LLEGA / SE ENTREGA)</label>
+            <select id="hojas_area" class="ubicacion-select" data-preset="destino" onchange="toggleOtroCampo('hojas_area', 'group_hojas_otra_area'); actualizarSugerenciaStockHojas();"></select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1" id="group_hojas_otro_origen" style="display: none;">
+            <label for="hojas_origen_otro">ESPECIFIQUE EL ORIGEN</label>
+            <input type="text" id="hojas_origen_otro" placeholder="EJ: PROVEEDOR XYZ / OTRA SEDE">
+          </div>
+          <div class="form-group flex-1" id="group_hojas_otra_area" style="display: none;">
+            <label for="hojas_area_otra">ESPECIFIQUE EL DESTINO</label>
+            <input type="text" id="hojas_area_otra" placeholder="NOMBRE DEL ÁREA U OFICINA">
+          </div>
+        </div>
+
+        <div id="hojasStockHint" class="stock-hint"></div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
             <label for="hojas_tipo">TIPO DE HOJA / FORMATO</label>
-            <select id="hojas_tipo">
+            <select id="hojas_tipo" onchange="actualizarSugerenciaStockHojas()">
               <option value="HOJA BLANCA CARTA">HOJA BLANCA TAMAÑO CARTA</option>
               <option value="HOJA BLANCA OFICIO">HOJA BLANCA TAMAÑO OFICIO</option>
               <option value="FORMATO DE FACTURA">FORMATO DE FACTURACIÓN</option>
@@ -114,7 +153,7 @@
           </div>
           <div class="form-group flex-1">
             <label for="hojas_unidad">UNIDAD DE MEDIDA</label>
-            <select id="hojas_unidad">
+            <select id="hojas_unidad" onchange="actualizarSugerenciaStockHojas()">
               <option value="RESMAS">RESMA(S)</option>
               <option value="HOJAS SUELTAS">HOJAS SUELTAS</option>
               <option value="PAQUETES">PAQUETE(S)</option>
@@ -122,22 +161,32 @@
           </div>
         </div>
 
-        <div class="form-row">
-          <div class="form-group flex-1">
-            <label for="hojas_cantidad">CANTIDAD DESPACHADA</label>
-            <div class="stepper-wrapper">
-              <button type="button" class="btn-stepper" onclick="modificarStepper('hojas_cantidad', -1)">-</button>
-              <input type="number" id="hojas_cantidad" value="1" min="1">
-              <button type="button" class="btn-stepper" onclick="modificarStepper('hojas_cantidad', 1)">+</button>
-            </div>
+        <div class="form-group">
+          <label for="hojas_cantidad">CANTIDAD</label>
+          <div class="stepper-wrapper">
+            <button type="button" class="btn-stepper" onclick="modificarStepper('hojas_cantidad', -1)">-</button>
+            <input type="number" id="hojas_cantidad" value="1" min="1" oninput="actualizarSugerenciaStockHojas()">
+            <button type="button" class="btn-stepper" onclick="modificarStepper('hojas_cantidad', 1)">+</button>
           </div>
+          <div class="qty-presets">
+            <button type="button" class="btn-qty-preset" onclick="fijarCantidad('hojas_cantidad', 1)">= 1</button>
+            <button type="button" class="btn-qty-preset" onclick="fijarCantidad('hojas_cantidad', 5)">= 5</button>
+            <button type="button" class="btn-qty-preset" onclick="fijarCantidad('hojas_cantidad', 10)">= 10</button>
+            <button type="button" class="btn-qty-preset" onclick="fijarCantidad('hojas_cantidad', 25)">= 25</button>
+            <button type="button" class="btn-qty-preset" onclick="fijarCantidad('hojas_cantidad', 50)">= 50</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="hojas_lote">LOTE / GUÍA / REFERENCIA (OPCIONAL)</label>
+          <input type="text" id="hojas_lote" placeholder="EJ: CARG-001 / FAC-4520">
         </div>
 
         <!-- CAMPO DE NOTA / DESCRIPCIÓN ESPECÍFICO -->
         <div class="form-group">
-          <label for="hojas_nota">NOTA / DESCRIPCIÓN DEL DESPACHO</label>
+          <label for="hojas_nota">NOTA / DESCRIPCIÓN DEL MOVIMIENTO</label>
           <textarea id="hojas_nota" rows="2"
-            placeholder="DESCRIPCIÓN O DETALLE SOBRE EL DESPACHO DE HOJAS..."></textarea>
+            placeholder="EJ: CARGAMENTO DE 50 RESMAS RECIBIDO EN GALPÓN 6 / TRASLADO A GALPÓN 2..."></textarea>
         </div>
       </div>
 
@@ -146,6 +195,17 @@
       <!-- ========================================== -->
       <div id="seccion_asignaciones" class="card-section" style="display: none;">
         <p class="section-title">📋 ASIGNACIONES (EQUIPOS / TAREAS)</p>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="asig_persona">ASIGNADO A / RECEPTOR</label>
+            <input type="text" id="asig_persona" placeholder="NOMBRE DE LA PERSONA O ÁREA">
+          </div>
+          <div class="form-group flex-1">
+            <label for="asig_ubicacion">GALPÓN / UBICACIÓN</label>
+            <select id="asig_ubicacion" class="ubicacion-select" data-preset="area"></select>
+          </div>
+        </div>
 
         <div class="form-group">
           <label for="asig_descripcion">DESCRIPCIÓN DE LA ASIGNACIÓN / TAREA</label>
@@ -164,7 +224,10 @@
       <!-- 2. SECCIÓN: TRASLADOS Y ENVÍOS             -->
       <!-- ========================================== -->
       <div id="seccion_traslados" class="card-section" style="display: none;">
-        <p class="section-title">🚚 DATOS DEL TRASLADO O ENVÍO</p>
+        <div class="flow-header-row">
+          <p class="section-title" style="margin: 0;">🚚 DATOS DEL TRASLADO O ENVÍO</p>
+          <button type="button" class="btn-swap" onclick="intercambiarUbicaciones('traslado_origen', 'traslado_destino')" title="INTERCAMBIAR ORIGEN Y DESTINO">⇄ INVERTIR</button>
+        </div>
 
         <div class="form-row">
           <div class="form-group flex-1">
@@ -178,6 +241,39 @@
           <div class="form-group flex-1">
             <label for="traslado_guia">N° GUÍA / REMISIÓN / CONTROL</label>
             <input type="text" id="traslado_guia" placeholder="EJ: GUIA-9042">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="traslado_origen">📍 ORIGEN (SALE DE)</label>
+            <select id="traslado_origen" class="ubicacion-select" data-preset="origen" onchange="toggleOtroCampo('traslado_origen', 'group_traslado_otro_origen')"></select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="traslado_destino">🎯 DESTINO (LLEGA A)</label>
+            <select id="traslado_destino" class="ubicacion-select" data-preset="destino" onchange="toggleOtroCampo('traslado_destino', 'group_traslado_otro_destino')"></select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1" id="group_traslado_otro_origen" style="display: none;">
+            <label for="traslado_origen_otro">ESPECIFIQUE ORIGEN</label>
+            <input type="text" id="traslado_origen_otro" placeholder="NOMBRE DEL ORIGEN">
+          </div>
+          <div class="form-group flex-1" id="group_traslado_otro_destino" style="display: none;">
+            <label for="traslado_destino_otro">ESPECIFIQUE DESTINO</label>
+            <input type="text" id="traslado_destino_otro" placeholder="NOMBRE DEL DESTINO">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="traslado_cantidad">CANTIDAD / BULTOS (OPCIONAL)</label>
+            <input type="text" id="traslado_cantidad" placeholder="EJ: 3 CAJAS / 2 EQUIPOS">
+          </div>
+          <div class="form-group flex-1">
+            <label for="traslado_transportista">TRANSPORTISTA / QUIEN ENTREGA</label>
+            <input type="text" id="traslado_transportista" placeholder="NOMBRE O EMPRESA">
           </div>
         </div>
 
@@ -199,7 +295,9 @@
       <div id="seccion_soporte" class="card-section" style="display: none;">
         <p class="section-title">🛠️ REPORTE DIARIO DE ACTIVIDADES DE SOPORTE</p>
 
-        <div class="form-row">
+        <div class="form-group">
+          <label for="soporte_area">GALPÓN / ÁREA ATENDIDA (OPCIONAL)</label>
+          <select id="soporte_area" class="ubicacion-select" data-preset="area"></select>
         </div>
 
         <div class="form-group">
@@ -232,29 +330,10 @@
               <option value="CRÍTICA">🔴 CRÍTICA (SISTEMA O ÁREA DETENIDA)</option>
             </select>
           </div>
-        </div>
-
-        <div class="form-group">
-          <label for="incidencia_area">GALPÓN / ÁREA AFECTADA</label>
-          <select id="incidencia_area">
-            <option value="">SELECCIONE GALPÓN...</option>
-            <option value="GALPÓN 1">GALPÓN 1</option>
-            <option value="GALPÓN 2">GALPÓN 2</option>
-            <option value="GALPÓN 3">GALPÓN 3</option>
-            <option value="GALPÓN 4">GALPÓN 4</option>
-            <option value="GALPÓN 5">GALPÓN 5</option>
-            <option value="GALPÓN 6">GALPÓN 6</option>
-            <option value="GALPÓN 7">GALPÓN 7</option>
-            <option value="GALPÓN 8">GALPÓN 8</option>
-            <option value="GALPÓN 9">GALPÓN 9</option>
-            <option value="GALPÓN 10">GALPÓN 10</option>
-            <option value="GALPÓN 11">GALPÓN 11</option>
-            <option value="GALPÓN 12">GALPÓN 12</option>
-            <option value="GALPÓN 13">GALPÓN 13</option>
-            <option value="GALPÓN 14">GALPÓN 14</option>
-            <option value="GALPÓN 15">GALPÓN 15</option>
-            <option value="OTRO">OTRA ÁREA</option>
-          </select>
+          <div class="form-group flex-1">
+            <label for="incidencia_area">GALPÓN / ÁREA AFECTADA</label>
+            <select id="incidencia_area" class="ubicacion-select" data-preset="area"></select>
+          </div>
         </div>
 
         <div class="form-group">
@@ -275,7 +354,10 @@
       <!-- 5. SECCIÓN: INVENTARIO                     -->
       <!-- ========================================== -->
       <div id="seccion_inventario" class="card-section" style="display: none;">
-        <p class="section-title">📦 MOVIMIENTO DE INVENTARIO</p>
+        <div class="flow-header-row">
+          <p class="section-title" style="margin: 0;">📦 MOVIMIENTO DE INVENTARIO</p>
+          <button type="button" class="btn-swap" onclick="intercambiarUbicaciones('inv_origen', 'inv_ubicacion')" title="INTERCAMBIAR ORIGEN Y DESTINO">⇄ INVERTIR</button>
+        </div>
 
         <div class="form-row">
           <div class="form-group flex-1">
@@ -283,9 +365,51 @@
             <select id="inv_tipo_mov">
               <option value="ENTRADA / RECEPCIÓN">📥 ENTRADA / RECEPCIÓN DE STOCK</option>
               <option value="SALIDA / DESPACHO">📤 SALIDA / DESPACHO / ENTREGA</option>
-              <option value="DEVOLUCIÓN / REINGRESO">🔄 DEVOLUCIÓN / REINGRESO</option>
+              <option value="TRASLADO INTERNO">🔄 TRASLADO ENTRE GALPONES</option>
+              <option value="DEVOLUCIÓN / REINGRESO">↩️ DEVOLUCIÓN / REINGRESO</option>
               <option value="AJUSTE DE INVENTARIO">⚙️ AJUSTE DE INVENTARIO / CONTEO</option>
             </select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="inv_lote">LOTE / SERIAL / REF. (OPCIONAL)</label>
+            <input type="text" id="inv_lote" placeholder="EJ: SN-44901 / LOTE-02">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-2">
+            <label for="inv_articulo">ARTÍCULO / EQUIPO / MATERIAL</label>
+            <input type="text" id="inv_articulo" placeholder="EJ: ROUTER MIKROTIK / TÓNER HP 85A">
+          </div>
+          <div class="form-group flex-1">
+            <label for="inv_cantidad">CANTIDAD</label>
+            <div class="stepper-wrapper">
+              <button type="button" class="btn-stepper" onclick="modificarStepper('inv_cantidad', -1)">-</button>
+              <input type="number" id="inv_cantidad" value="1" min="1">
+              <button type="button" class="btn-stepper" onclick="modificarStepper('inv_cantidad', 1)">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label for="inv_origen">📍 ORIGEN (SALE DE)</label>
+            <select id="inv_origen" class="ubicacion-select" data-preset="origen" onchange="toggleOtroCampo('inv_origen', 'group_inv_otro_origen')"></select>
+          </div>
+          <div class="form-group flex-1">
+            <label for="inv_ubicacion">🎯 DESTINO / UBICACIÓN</label>
+            <select id="inv_ubicacion" class="ubicacion-select" data-preset="destino" onchange="toggleOtroCampo('inv_ubicacion', 'group_inv_otro_destino')"></select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1" id="group_inv_otro_origen" style="display: none;">
+            <label for="inv_origen_otro">ESPECIFIQUE ORIGEN</label>
+            <input type="text" id="inv_origen_otro" placeholder="ORIGEN DEL ARTÍCULO">
+          </div>
+          <div class="form-group flex-1" id="group_inv_otro_destino" style="display: none;">
+            <label for="inv_ubicacion_otro">ESPECIFIQUE DESTINO</label>
+            <input type="text" id="inv_ubicacion_otro" placeholder="DESTINO DEL ARTÍCULO">
           </div>
         </div>
 
@@ -330,8 +454,11 @@
         <textarea id="reporteOutput" rows="9" readonly></textarea>
       </div>
 
-      <!-- BOTÓN DE ENVÍO -->
-      <button type="submit" id="btnSubmit" class="btn-submit">🚀 ENVIAR REPORTE</button>
+      <!-- BOTONES DE ENVÍO Y LIMPIEZA -->
+      <div class="submit-actions-row">
+        <button type="button" class="btn-clear" onclick="limpiarFormulario()">🧹 LIMPIAR</button>
+        <button type="submit" id="btnSubmit" class="btn-submit">🚀 ENVIAR REPORTE</button>
+      </div>
     </form>
 
     <div id="statusMsg" class="status-msg"></div>
@@ -342,6 +469,10 @@
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxbtwdMvJjjN80JvaJEmcqoss8UK23dbPuBnZ6Ps1XTlqxucPWfaWYoxQn0vAsadKTH/exec";
 
     let fotosLista = [];
+    let stockHojasCache = [];
+    let movimientosCache = [];
+    let consumoMensualCache = {};
+    let mesesDisponiblesCache = [];
 
     function setFechaActual() {
       const now = new Date();
@@ -349,38 +480,116 @@
       document.getElementById('fecha').value = now.toISOString().slice(0, 16);
     }
 
+    function generarIdLocal(modulo) {
+      const prefijos = {
+        "CONTROL_HOJAS": "HOJ",
+        "ASIGNACIONES": "ASG",
+        "TRASLADOS_ENVIOS": "TRS",
+        "REPORTE_SOPORTE": "SOP",
+        "INCIDENCIAS": "INC",
+        "INVENTARIO": "INV"
+      };
+      const pref = prefijos[modulo] || "REP";
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const stamp = String(d.getFullYear()).slice(-2) + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+      const rnd = Math.floor(10 + Math.random() * 90);
+      return `${pref}-${stamp}-${rnd}`;
+    }
+
+    function poblarSelectsUbicacion() {
+      const galpones = [];
+      for (let i = 1; i <= 15; i++) {
+        galpones.push(`GALPÓN ${i}`);
+      }
+
+      const presets = {
+        origen: [
+          { v: "", t: "SELECCIONE ORIGEN..." },
+          { v: "PROVEEDOR / COMPRA", t: "PROVEEDOR / COMPRA" },
+          { v: "ALMACÉN CENTRAL", t: "ALMACÉN CENTRAL" },
+          { v: "OFICINA ARAURE", t: "OFICINA ARAURE" },
+          ...galpones.map(g => ({ v: g, t: g })),
+          { v: "OTRO", t: "OTRO ORIGEN (ESPECIFICAR)" }
+        ],
+        destino: [
+          { v: "", t: "SELECCIONE DESTINO..." },
+          { v: "ALMACÉN CENTRAL", t: "ALMACÉN CENTRAL" },
+          { v: "OFICINA ARAURE", t: "OFICINA ARAURE" },
+          ...galpones.map(g => ({ v: g, t: g })),
+          { v: "OTRO", t: "OTRO DESTINO (ESPECIFICAR)" }
+        ],
+        area: [
+          { v: "", t: "SELECCIONE GALPÓN / ÁREA..." },
+          { v: "ALMACÉN CENTRAL", t: "ALMACÉN CENTRAL" },
+          { v: "OFICINA ARAURE", t: "OFICINA ARAURE" },
+          ...galpones.map(g => ({ v: g, t: g })),
+          { v: "OTRO", t: "OTRA ÁREA" }
+        ]
+      };
+
+      document.querySelectorAll('.ubicacion-select').forEach(sel => {
+        const mode = sel.getAttribute('data-preset') || 'area';
+        const items = presets[mode] || presets.area;
+        sel.innerHTML = "";
+        items.forEach(opt => {
+          const optionEl = document.createElement('option');
+          optionEl.value = opt.v;
+          optionEl.textContent = opt.t;
+          sel.appendChild(optionEl);
+        });
+      });
+    }
+
+    function toggleOtroCampo(selectId, groupId) {
+      const sel = document.getElementById(selectId);
+      const grp = document.getElementById(groupId);
+      if (!sel || !grp) return;
+      grp.style.display = sel.value === "OTRO" ? "block" : "none";
+      actualizarPreviewTexto();
+    }
+
+    function getUbicacionResuelta(selectId, otroInputId, def = "N/A") {
+      let val = getVal(selectId, def).toUpperCase();
+      if (val === "OTRO" && otroInputId) {
+        val = getVal(otroInputId, def).toUpperCase();
+      }
+      return val || def;
+    }
+
+    function intercambiarUbicaciones(origenId, destinoId) {
+      const origEl = document.getElementById(origenId);
+      const destEl = document.getElementById(destinoId);
+      if (!origEl || !destEl) return;
+
+      const origVal = origEl.value;
+      const destVal = destEl.value;
+
+      const setSiExiste = (el, val) => {
+        const existe = Array.from(el.options).some(o => o.value === val);
+        el.value = existe ? val : "";
+      };
+
+      setSiExiste(origEl, destVal);
+      setSiExiste(destEl, origVal);
+
+      origEl.dispatchEvent(new Event('change'));
+      destEl.dispatchEvent(new Event('change'));
+      actualizarPreviewTexto();
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
+      poblarSelectsUbicacion();
       setFechaActual();
 
       if (window.Telegram && window.Telegram.WebApp) {
         window.Telegram.WebApp.expand();
       }
 
-      // EVENTO PARA RESPONSABLE "OTRO"
       const selResp = document.getElementById("responsable");
       if (selResp) {
         selResp.addEventListener("change", function () {
-          const groupOtro = document.getElementById("group_responsable_otro");
-          if (this.value === "OTRO") {
-            groupOtro.style.display = "block";
-          } else {
-            groupOtro.style.display = "none";
-          }
-          actualizarPreviewTexto();
-        });
-      }
-
-      // EVENTO PARA ÁREA "OTRA" EN CONTROL DE HOJAS
-      const selAreaHojas = document.getElementById("hojas_area");
-      if (selAreaHojas) {
-        selAreaHojas.addEventListener("change", function () {
-          const groupOtra = document.getElementById("group_hojas_otra_area");
-          if (this.value === "OTRO") {
-            groupOtra.style.display = "block";
-          } else {
-            groupOtra.style.display = "none";
-          }
-          actualizarPreviewTexto();
+          toggleOtroCampo("responsable", "group_responsable_otro");
         });
       }
 
@@ -390,7 +599,250 @@
         el.addEventListener('input', actualizarPreviewTexto);
         el.addEventListener('change', actualizarPreviewTexto);
       });
+
+      // Carga silenciosa de stock y trazabilidad en segundo plano
+      cargarTrazabilidad(false);
     });
+
+    function toggleTracePanel() {
+      const body = document.getElementById("tracePanelBody");
+      const arrow = document.getElementById("traceToggleArrow");
+      const abierto = body.style.display === "block";
+      body.style.display = abierto ? "none" : "block";
+      arrow.textContent = abierto ? "▼" : "▲";
+      if (!abierto && stockHojasCache.length === 0 && movimientosCache.length === 0) {
+        cargarTrazabilidad(true);
+      }
+    }
+
+    function cambiarTabTrazabilidad(tab) {
+      document.getElementById("traceDashView").style.display = tab === 'dash' ? "block" : "none";
+      document.getElementById("traceStockList").style.display = tab === 'stock' ? "flex" : "none";
+      document.getElementById("traceMovsList").style.display = tab === 'movs' ? "flex" : "none";
+      document.getElementById("tabBtnDash").classList.toggle("active", tab === 'dash');
+      document.getElementById("tabBtnStock").classList.toggle("active", tab === 'stock');
+      document.getElementById("tabBtnMovs").classList.toggle("active", tab === 'movs');
+    }
+
+    function formatearMesNombre(mesKey) {
+      const meses = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
+      const partes = String(mesKey || "").split("-");
+      if (partes.length === 2) {
+        const idx = parseInt(partes[1], 10) - 1;
+        if (idx >= 0 && idx < 12) return `${meses[idx]} ${partes[0]}`;
+      }
+      return mesKey;
+    }
+
+    function cargarTrazabilidad(mostrarCargando) {
+      const dashContainer = document.getElementById("dashTablaContainer");
+      const stockList = document.getElementById("traceStockList");
+      if (mostrarCargando && dashContainer) {
+        dashContainer.innerHTML = '<div class="trace-item"><div class="trace-item-sub">ACTUALIZANDO DASHBOARD DEL GOOGLE SHEET...</div></div>';
+      }
+
+      fetch(SCRIPT_URL + "?action=trazabilidad")
+        .then(r => r.json())
+        .then(data => {
+          if (!data || !data.success) return;
+          stockHojasCache = Array.isArray(data.stock_hojas) ? data.stock_hojas : [];
+          movimientosCache = Array.isArray(data.ultimos_movimientos) ? data.ultimos_movimientos : [];
+          consumoMensualCache = data.consumo_mensual || {};
+          mesesDisponiblesCache = Array.isArray(data.meses_disponibles) ? data.meses_disponibles : [];
+
+          const selMes = document.getElementById("dashMesSelect");
+          if (selMes) {
+            const prevVal = selMes.value;
+            selMes.innerHTML = "";
+            const listaMeses = mesesDisponiblesCache.length > 0 ? mesesDisponiblesCache : [new Date().toISOString().slice(0, 7)];
+            listaMeses.forEach(m => {
+              const opt = document.createElement("option");
+              opt.value = m;
+              opt.textContent = formatearMesNombre(m);
+              selMes.appendChild(opt);
+            });
+            if (prevVal && listaMeses.includes(prevVal)) {
+              selMes.value = prevVal;
+            } else if (data.mes_actual && listaMeses.includes(data.mes_actual)) {
+              selMes.value = data.mes_actual;
+            }
+          }
+
+          renderizarDashboardMensual();
+          renderizarPanelTrazabilidad();
+          actualizarSugerenciaStockHojas();
+        })
+        .catch(() => {
+          const msgErr = '<div class="trace-item"><div class="trace-item-sub">NO SE PUDO CARGAR EL DASHBOARD EN VIVO (REVISA CONEXIÓN O IMPLEMENTACIÓN DE APPS SCRIPT).</div></div>';
+          if (mostrarCargando && dashContainer) dashContainer.innerHTML = msgErr;
+          if (mostrarCargando && stockList) stockList.innerHTML = msgErr;
+        });
+    }
+
+    function renderizarDashboardMensual() {
+      const selMes = document.getElementById("dashMesSelect");
+      const cont = document.getElementById("dashTablaContainer");
+      const kpiDisp = document.getElementById("dashKpiDisponible");
+      const kpiMes = document.getElementById("dashKpiMes");
+      if (!cont || !selMes) return;
+
+      const mes = selMes.value;
+      const filas = consumoMensualCache[mes] || [];
+
+      let totalDisponible = 0;
+      let totalMes = 0;
+      filas.forEach(f => {
+        totalDisponible += (f.disponible || 0);
+        totalMes += (f.recibido || 0);
+      });
+
+      if (kpiDisp) kpiDisp.textContent = `${totalDisponible} RESMAS`;
+      if (kpiMes) kpiMes.textContent = `${totalMes} RESMAS`;
+
+      if (filas.length === 0) {
+        cont.innerHTML = '<div class="trace-item"><div class="trace-item-sub">SIN MOVIMIENTOS DE RESMAS REGISTRADOS EN ESTE MES.</div></div>';
+        return;
+      }
+
+      const rowsHtml = filas.map(f => {
+        const cls = f.disponible <= 0 ? "stock-empty" : (f.disponible <= 5 ? "stock-low" : "stock-ok");
+        return `
+          <tr>
+            <td>${escapeDom(f.ubicacion)}</td>
+            <td class="num">${f.recibido}</td>
+            <td class="num">${f.enviado}</td>
+            <td class="num"><span class="trace-stock-badge ${cls}">${f.disponible}</span></td>
+          </tr>
+        `;
+      }).join("");
+
+      cont.innerHTML = `
+        <table class="dash-table">
+          <thead>
+            <tr>
+              <th>ÁREA / GALPÓN</th>
+              <th class="num">RECIBIDO</th>
+              <th class="num">ENTREGÓ</th>
+              <th class="num">DISPONIBLE</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `;
+    }
+
+    function escapeDom(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderizarPanelTrazabilidad() {
+      const stockList = document.getElementById("traceStockList");
+      const movsList = document.getElementById("traceMovsList");
+      if (!stockList || !movsList) return;
+
+      const activos = stockHojasCache.filter(s => s.entradas > 0 || s.salidas > 0);
+      if (activos.length === 0) {
+        stockList.innerHTML = '<div class="trace-item"><div class="trace-item-sub">SIN MOVIMIENTOS DE STOCK REGISTRADOS AÚN.</div></div>';
+      } else {
+        stockList.innerHTML = activos.map(s => {
+          const cls = s.disponible <= 0 ? "stock-empty" : (s.disponible <= 5 ? "stock-low" : "stock-ok");
+          const btnMover = s.disponible > 0
+            ? `<button type="button" class="btn-quick-move" onclick="prepararTrasladoDesde('${escapeDom(s.ubicacion)}', '${escapeDom(s.tipo)}', '${escapeDom(s.unidad)}')">MOVER ➔</button>`
+            : "";
+          return `
+            <div class="trace-item">
+              <div class="trace-item-info">
+                <div class="trace-item-title">${escapeDom(s.ubicacion)} • ${escapeDom(s.tipo)}</div>
+                <div class="trace-item-sub">ENTRADAS: ${s.entradas} | SALIDAS: ${s.salidas} (${escapeDom(s.unidad)})</div>
+              </div>
+              <span class="trace-stock-badge ${cls}">${s.disponible} ${escapeDom(s.unidad)}</span>
+              ${btnMover}
+            </div>
+          `;
+        }).join("");
+      }
+
+      if (movimientosCache.length === 0) {
+        movsList.innerHTML = '<div class="trace-item"><div class="trace-item-sub">SIN MOVIMIENTOS RECIENTES EN TRAZABILIDAD GLOBAL.</div></div>';
+      } else {
+        movsList.innerHTML = movimientosCache.map(m => {
+          const ruta = m.origen ? `${escapeDom(m.origen)} ➔ ${escapeDom(m.destino || "N/A")}` : `➔ ${escapeDom(m.destino || "N/A")}`;
+          const loteTag = m.lote ? ` | LOTE: ${escapeDom(m.lote)}` : "";
+          const cantTag = m.cantidad && m.cantidad.trim() ? ` (${escapeDom(m.cantidad.trim())})` : "";
+          return `
+            <div class="trace-item">
+              <div class="trace-item-info">
+                <div class="trace-item-title">${escapeDom(m.modulo)} • ${ruta}${cantTag}</div>
+                <div class="trace-item-sub">${escapeDom(m.detalle)} | ${escapeDom(m.fecha)}${loteTag} | ID: ${escapeDom(m.id)}</div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    function prepararTrasladoDesde(ubicacion, tipoHoja, unidad) {
+      document.getElementById("tipo_reporte").value = "CONTROL_HOJAS";
+      cambiarModulo();
+
+      const origEl = document.getElementById("hojas_origen");
+      if (Array.from(origEl.options).some(o => o.value === ubicacion)) {
+        origEl.value = ubicacion;
+      } else {
+        origEl.value = "OTRO";
+        document.getElementById("hojas_origen_otro").value = ubicacion;
+      }
+      toggleOtroCampo('hojas_origen', 'group_hojas_otro_origen');
+
+      const tipoEl = document.getElementById("hojas_tipo");
+      if (Array.from(tipoEl.options).some(o => o.value === tipoHoja)) tipoEl.value = tipoHoja;
+
+      const unidEl = document.getElementById("hojas_unidad");
+      if (Array.from(unidEl.options).some(o => o.value === unidad)) unidEl.value = unidad;
+
+      actualizarSugerenciaStockHojas();
+      actualizarPreviewTexto();
+      document.getElementById("hojas_area").focus();
+    }
+
+    function actualizarSugerenciaStockHojas() {
+      const hintBox = document.getElementById("hojasStockHint");
+      if (!hintBox) return;
+
+      const orig = getUbicacionResuelta("hojas_origen", "hojas_origen_otro", "");
+      const dest = getUbicacionResuelta("hojas_area", "hojas_area_otra", "");
+      const tipo = getVal("hojas_tipo");
+      const unid = getVal("hojas_unidad");
+      const cant = parseFloat(getVal("hojas_cantidad", "1")) || 0;
+
+      if (orig && dest && orig === dest && orig !== "N/A") {
+        hintBox.className = "stock-hint warn";
+        hintBox.textContent = `⚠️ EL ORIGEN Y EL DESTINO SON EL MISMO (${orig}). VERIFICA EL TRASLADO.`;
+        hintBox.style.display = "block";
+        return;
+      }
+
+      if (orig && orig !== "PROVEEDOR / COMPRA") {
+        const match = stockHojasCache.find(s => s.ubicacion === orig && s.tipo === tipo && s.unidad === unid);
+        if (match) {
+          if (cant > match.disponible) {
+            hintBox.className = "stock-hint warn";
+            hintBox.textContent = `⚠️ STOCK EN ${orig}: ${match.disponible} ${unid} DE ${tipo}. ESTÁS SACANDO ${cant}.`;
+          } else {
+            hintBox.className = "stock-hint";
+            hintBox.textContent = `📦 DISPONIBLE EN ${orig}: ${match.disponible} ${unid} DE ${tipo} (QUEDARÍAN ${match.disponible - cant}).`;
+          }
+          hintBox.style.display = "block";
+          return;
+        }
+      }
+
+      hintBox.style.display = "none";
+    }
 
     function cambiarModulo() {
       const modulo = document.getElementById("tipo_reporte").value;
@@ -405,7 +857,6 @@
         "INVENTARIO": { id: "seccion_inventario", texto: "📦 INVENTARIO", clase: "badge-inventario" }
       };
 
-      // OCULTAR TODAS LAS SECCIONES
       Object.keys(secciones).forEach(key => {
         const sec = document.getElementById(secciones[key].id);
         if (sec) {
@@ -414,7 +865,6 @@
         }
       });
 
-      // MOSTRAR LA SECCIÓN ACTIVA
       const actual = secciones[modulo] || secciones["CONTROL_HOJAS"];
       const secActual = document.getElementById(actual.id);
       if (secActual) {
@@ -422,7 +872,6 @@
         secActual.classList.add("active-section");
       }
 
-      // ACTUALIZAR BADGE
       badge.className = "tipo-badge " + actual.clase;
       badge.textContent = actual.texto;
 
@@ -434,10 +883,18 @@
       let val = parseInt(input.value) || 0;
       val = Math.max(1, val + delta);
       input.value = val;
+      actualizarSugerenciaStockHojas();
       actualizarPreviewTexto();
     }
 
-    // COMPRIME FOTOS ANTES DE ENVIAR
+    function fijarCantidad(id, valor) {
+      const input = document.getElementById(id);
+      if (!input) return;
+      input.value = valor;
+      actualizarSugerenciaStockHojas();
+      actualizarPreviewTexto();
+    }
+
     function comprimirImagen(file, maxDimension = 1280, quality = 0.75) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -524,11 +981,28 @@
       renderizarPreviews();
     }
 
-    // FUNCIÓN SEGURA PARA OBTENER VALORES DEL DOM SIN ERRORES
     function getVal(id, def = "") {
       const el = document.getElementById(id);
       if (!el) return def;
       return (el.value || def).trim();
+    }
+
+    function limpiarFormulario() {
+      const moduloActual = getVal("tipo_reporte", "CONTROL_HOJAS");
+      const respActual = getVal("responsable", "JESUS PICHARDO");
+      const sedeActual = getVal("sede", "ARAURE");
+
+      document.getElementById("reporteForm").reset();
+      document.getElementById("tipo_reporte").value = moduloActual;
+      document.getElementById("responsable").value = respActual;
+      document.getElementById("sede").value = sedeActual;
+      document.querySelectorAll('[id^="group_"]').forEach(g => g.style.display = "none");
+
+      fotosLista = [];
+      renderizarPreviews();
+      setFechaActual();
+      cambiarModulo();
+      actualizarSugerenciaStockHojas();
     }
 
     // GENERADOR DINÁMICO DE TEXTO DE VISTA PREVIA
@@ -545,43 +1019,39 @@
 
       let cuerpo = "";
       let titulo = "";
-      let tags = ["#GRUPO_BOTALON"];
+      let tags = ["#EL_BOTALON"];
       let nota = "";
 
       if (modulo === "CONTROL_HOJAS") {
-        titulo = "📄 CONTROL DE HOJAS DESPACHADAS";
-        tags.push("#CONTROL_HOJAS", "#PAPELERIA");
-
-        let area = getVal("hojas_area", "N/A").toUpperCase();
-        if (area === "OTRO") {
-          area = getVal("hojas_area_otra", "OTRA ÁREA").toUpperCase();
-        }
-
+        const origen = getUbicacionResuelta("hojas_origen", "hojas_origen_otro", "N/A");
+        const destino = getUbicacionResuelta("hojas_area", "hojas_area_otra", "N/A");
         const tipoHoja = getVal("hojas_tipo", "HOJA BLANCA CARTA").toUpperCase();
         const unidad = getVal("hojas_unidad", "RESMAS").toUpperCase();
         const cant = getVal("hojas_cantidad", "1");
+        const lote = getVal("hojas_lote").toUpperCase();
         nota = getVal("hojas_nota").toUpperCase();
 
+        titulo = "📄 CONTROL DE HOJAS - TRAZABILIDAD";
+        tags.push("#CONTROL_HOJAS", "#TRAZABILIDAD");
+
         cuerpo =
-          `🏢 GALPÓN / DESTINO: ${area}
+          `📍 ORIGEN: ${origen}
+🎯 DESTINO: ${destino}
 📦 TIPO DE FORMATO: ${tipoHoja}
-🔢 CANTIDAD: ${cant} (${unidad})`;
+🔢 CANTIDAD: ${cant} (${unidad})` + (lote ? `\n🏷️ LOTE / REF: ${lote}` : "");
 
       } else if (modulo === "ASIGNACIONES") {
         titulo = "📋 CONTROL DE ASIGNACIÓN";
         tags.push("#ASIGNACIONES", "#CONTROL");
 
         const persona = getVal("asig_persona", "N/A").toUpperCase();
-        const tipoAsig = getVal("asig_tipo", "EQUIPO DE COMPUTACIÓN").toUpperCase();
-        const statusAsig = "PENDIENTE";
         const ubicacion = getVal("asig_ubicacion", "N/A").toUpperCase();
         const desc = getVal("asig_descripcion", "N/A").toUpperCase();
         nota = getVal("asig_nota").toUpperCase();
 
         cuerpo =
           `👤 ASIGNADO A: ${persona}
-🏷️ TIPO ASIGNACIÓN: ${tipoAsig}
-📊 STATUS: ⏳ ${statusAsig}
+📊 STATUS: ⏳ PENDIENTE
 🏢 GALPÓN / UBICACIÓN: ${ubicacion}
 
 📦 DESCRIPCIÓN / DETALLE:
@@ -593,8 +1063,10 @@ ${desc}`;
 
         const tipo = getVal("traslado_tipo", "TRASLADO INTERNO").toUpperCase();
         const guia = getVal("traslado_guia", "S/G").toUpperCase();
-        const origen = getVal("traslado_origen", "N/A").toUpperCase();
-        const destino = getVal("traslado_destino", "N/A").toUpperCase();
+        const origen = getUbicacionResuelta("traslado_origen", "traslado_origen_otro", "N/A");
+        const destino = getUbicacionResuelta("traslado_destino", "traslado_destino_otro", "N/A");
+        const cantBultos = getVal("traslado_cantidad").toUpperCase();
+        const trans = getVal("traslado_transportista").toUpperCase();
         const desc = getVal("traslado_descripcion", "N/A").toUpperCase();
         nota = getVal("traslado_nota").toUpperCase();
 
@@ -602,22 +1074,21 @@ ${desc}`;
           `📋 TIPO MOVIMIENTO: ${tipo}
 🏷️ N° GUÍA/CONTROL: ${guia}
 📍 ORIGEN: ${origen}
-🎯 DESTINO: ${destino}
-📦 DESCRIPCIÓN:
-${desc}`;
+🎯 DESTINO: ${destino}` +
+          (cantBultos ? `\n🔢 CANTIDAD / BULTOS: ${cantBultos}` : "") +
+          (trans ? `\n🚚 TRANSPORTISTA: ${trans}` : "") +
+          `\n📦 DESCRIPCIÓN:\n${desc}`;
 
       } else if (modulo === "REPORTE_SOPORTE") {
         titulo = "🛠️ REPORTE DIARIO DE ACTIVIDADES DE SOPORTE";
         tags.push("#SOPORTE_TECNICO", "#ACTIVIDADES_DIARIAS");
 
-        const turno = getVal("soporte_turno", "JORNADA COMPLETA").toUpperCase();
-        const estadoSis = getVal("soporte_estado_sistemas", "100% OPERATIVO").toUpperCase();
+        const areaSop = getVal("soporte_area", "GENERAL").toUpperCase();
         const acts = getVal("soporte_actividades", "N/A").toUpperCase();
         nota = getVal("soporte_nota").toUpperCase();
 
         cuerpo =
-          `⏰ TURNO: ${turno}
-📡 ESTADO DE SISTEMAS: ${estadoSis}
+          `🏢 ÁREA / GALPÓN: ${areaSop}
 
 📋 ACTIVIDADES REALIZADAS:
 ${acts}`;
@@ -627,44 +1098,36 @@ ${acts}`;
         tags.push("#INCIDENCIAS", "#SOPORTE");
 
         const prioridad = getVal("incidencia_prioridad", "MEDIA").toUpperCase();
-        const cat = getVal("incidencia_categoria", "GENERAL").toUpperCase();
         const areaAfec = getVal("incidencia_area", "N/A").toUpperCase();
-        const estadoInc = "PENDIENTE";
         const desc = getVal("incidencia_descripcion", "N/A").toUpperCase();
-        const solucion = getVal("incidencia_solucion", "EN DIAGNÓSTICO").toUpperCase();
         nota = getVal("incidencia_nota").toUpperCase();
 
         cuerpo =
           `🚨 PRIORIDAD: ${prioridad}
-📁 CATEGORÍA: ${cat}
 🏢 GALPÓN / AFECTADO: ${areaAfec}
-📊 ESTADO: ⏳ ${estadoInc}
+📊 ESTADO: ⏳ PENDIENTE
 
 🔍 DESCRIPCIÓN DEL PROBLEMA:
-${desc}
-
-🔧 SOLUCIÓN / ACCIÓN TOMADA:
-${solucion}`;
+${desc}`;
 
       } else if (modulo === "INVENTARIO") {
         titulo = "📦 MOVIMIENTO DE INVENTARIO";
         tags.push("#INVENTARIO", "#STOCK");
 
         const tipoMov = getVal("inv_tipo_mov", "ENTRADA").toUpperCase();
-        const cat = getVal("inv_categoria", "VARIOS").toUpperCase();
         const art = getVal("inv_articulo", "N/A").toUpperCase();
         const cant = getVal("inv_cantidad", "1");
-        const ubicacion = getVal("inv_ubicacion", "N/A").toUpperCase();
-        const motivo = getVal("inv_motivo", "N/A").toUpperCase();
+        const origen = getUbicacionResuelta("inv_origen", "inv_origen_otro", "N/A");
+        const destino = getUbicacionResuelta("inv_ubicacion", "inv_ubicacion_otro", "N/A");
+        const lote = getVal("inv_lote").toUpperCase();
         nota = getVal("inv_nota").toUpperCase();
 
         cuerpo =
           `🔄 TIPO MOVIMIENTO: ${tipoMov}
-📂 CATEGORÍA: ${cat}
 🏷️ ARTÍCULO: ${art}
 🔢 CANTIDAD: ${cant}
-📍 UBICACIÓN / GALPÓN: ${ubicacion}
-📝 MOTIVO: ${motivo}`;
+📍 ORIGEN: ${origen}
+🎯 DESTINO / UBICACIÓN: ${destino}` + (lote ? `\n🔖 LOTE / SERIAL: ${lote}` : "");
       }
 
       let notaStr = "";
@@ -724,11 +1187,14 @@ ${tags.join(" ")}`;
       status.style.display = "none";
 
       const modulo = getVal("tipo_reporte", "CONTROL_HOJAS");
+      const idTrazabilidad = generarIdLocal(modulo);
 
-      let areaHojas = getVal("hojas_area", "N/A").toUpperCase();
-      if (areaHojas === "OTRO") {
-        areaHojas = getVal("hojas_area_otra", "OTRA ÁREA").toUpperCase();
-      }
+      const areaHojas = getUbicacionResuelta("hojas_area", "hojas_area_otra", "N/A");
+      const origenHojas = getUbicacionResuelta("hojas_origen", "hojas_origen_otro", "N/A");
+      const origenTraslado = getUbicacionResuelta("traslado_origen", "traslado_origen_otro", "N/A");
+      const destinoTraslado = getUbicacionResuelta("traslado_destino", "traslado_destino_otro", "N/A");
+      const origenInv = getUbicacionResuelta("inv_origen", "inv_origen_otro", "N/A");
+      const destinoInv = getUbicacionResuelta("inv_ubicacion", "inv_ubicacion_otro", "N/A");
 
       let respVal = getVal("responsable", "JESUS PICHARDO").toUpperCase();
       if (respVal === "OTRO") {
@@ -736,21 +1202,25 @@ ${tags.join(" ")}`;
       }
 
       const payload = {
+        id_trazabilidad: idTrazabilidad,
         tipo_reporte: modulo,
         fecha: getVal("fecha"),
         responsable: respVal,
         sede: getVal("sede", "EL BOTALÓN").toUpperCase(),
 
-        // CONTROL DE HOJAS
+        // CONTROL DE HOJAS + TRAZABILIDAD
+        hojas_movimiento: origenHojas === "PROVEEDOR / COMPRA" ? "INGRESO / RECEPCIÓN" : "TRASLADO / ENTREGA",
+        hojas_origen: origenHojas,
         hojas_area: areaHojas,
         hojas_tipo: getVal("hojas_tipo", "HOJA BLANCA CARTA").toUpperCase(),
         hojas_unidad: getVal("hojas_unidad", "RESMAS").toUpperCase(),
         hojas_cantidad: getVal("hojas_cantidad", "1"),
+        hojas_lote: getVal("hojas_lote").toUpperCase(),
         hojas_nota: getVal("hojas_nota").toUpperCase(),
 
         // ASIGNACIONES
         asig_persona: getVal("asig_persona", "N/A").toUpperCase(),
-        asig_tipo: getVal("asig_tipo", "EQUIPO DE COMPUTACIÓN").toUpperCase(),
+        asig_tipo: "ASIGNACIÓN",
         asig_status: "PENDIENTE",
         asig_ubicacion: getVal("asig_ubicacion", "N/A").toUpperCase(),
         asig_descripcion: getVal("asig_descripcion", "N/A").toUpperCase(),
@@ -759,33 +1229,38 @@ ${tags.join(" ")}`;
         // TRASLADOS Y ENVÍOS
         traslado_tipo: getVal("traslado_tipo", "TRASLADO INTERNO").toUpperCase(),
         traslado_guia: getVal("traslado_guia", "S/G").toUpperCase(),
-        traslado_origen: getVal("traslado_origen", "N/A").toUpperCase(),
-        traslado_destino: getVal("traslado_destino", "N/A").toUpperCase(),
+        traslado_origen: origenTraslado,
+        traslado_destino: destinoTraslado,
+        traslado_cantidad: getVal("traslado_cantidad").toUpperCase(),
+        traslado_transportista: getVal("traslado_transportista").toUpperCase(),
         traslado_descripcion: getVal("traslado_descripcion", "N/A").toUpperCase(),
         traslado_nota: getVal("traslado_nota").toUpperCase(),
 
         // SOPORTE
-        soporte_turno: getVal("soporte_turno", "JORNADA COMPLETA").toUpperCase(),
-        soporte_estado_sistemas: getVal("soporte_estado_sistemas", "100% OPERATIVO").toUpperCase(),
+        soporte_area: getVal("soporte_area", "GENERAL").toUpperCase(),
+        soporte_turno: "N/A",
+        soporte_estado_sistemas: "N/A",
         soporte_actividades: getVal("soporte_actividades", "N/A").toUpperCase(),
         soporte_nota: getVal("soporte_nota").toUpperCase(),
 
         // INCIDENCIAS
         incidencia_prioridad: getVal("incidencia_prioridad", "MEDIA").toUpperCase(),
-        incidencia_categoria: getVal("incidencia_categoria", "GENERAL").toUpperCase(),
+        incidencia_categoria: "GENERAL",
         incidencia_area: getVal("incidencia_area", "N/A").toUpperCase(),
         incidencia_estado: "PENDIENTE",
         incidencia_descripcion: getVal("incidencia_descripcion", "N/A").toUpperCase(),
-        incidencia_solucion: getVal("incidencia_solucion", "EN DIAGNÓSTICO").toUpperCase(),
+        incidencia_solucion: "N/A",
         incidencia_nota: getVal("incidencia_nota").toUpperCase(),
 
-        // INVENTARIO
+        // INVENTARIO + TRAZABILIDAD
         inv_tipo_mov: getVal("inv_tipo_mov", "ENTRADA").toUpperCase(),
-        inv_categoria: getVal("inv_categoria", "VARIOS").toUpperCase(),
+        inv_categoria: "VARIOS",
         inv_articulo: getVal("inv_articulo", "N/A").toUpperCase(),
         inv_cantidad: getVal("inv_cantidad", "1"),
-        inv_ubicacion: getVal("inv_ubicacion", "N/A").toUpperCase(),
-        inv_motivo: getVal("inv_motivo", "N/A").toUpperCase(),
+        inv_origen: origenInv,
+        inv_ubicacion: destinoInv,
+        inv_lote: getVal("inv_lote").toUpperCase(),
+        inv_motivo: "N/A",
         inv_nota: getVal("inv_nota").toUpperCase(),
 
         // FOTOS
@@ -796,24 +1271,24 @@ ${tags.join(" ")}`;
         }))
       };
 
-      function finalizarEnvioExitoso() {
+      function finalizarEnvioExitoso(respJson) {
+        const idFinal = (respJson && respJson.id_trazabilidad) ? respJson.id_trazabilidad : idTrazabilidad;
         status.className = "status-msg status-success";
-        status.textContent = "✅ ¡REPORTE ENVIADO CORRECTAMENTE AL GRUPO Y GOOGLE SHEET!";
+        status.textContent = `✅ ¡REGISTRADO EN SHEET Y TELEGRAM! (ID: ${idFinal})`;
         status.style.display = "block";
+
+        if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback) {
+          window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+        }
 
         fotosLista = [];
         renderizarPreviews();
         setFechaActual();
         actualizarPreviewTexto();
+        cargarTrazabilidad(false);
 
         btn.disabled = false;
         btn.textContent = "🚀 ENVIAR REPORTE";
-
-        if (window.Telegram && window.Telegram.WebApp) {
-          setTimeout(() => {
-            window.Telegram.WebApp.close();
-          }, 2500);
-        }
       }
 
       function enviarPorIframeFallback(payloadData) {
@@ -844,7 +1319,7 @@ ${tags.join(" ")}`;
 
           setTimeout(() => {
             formPost.remove();
-            finalizarEnvioExitoso();
+            finalizarEnvioExitoso({ id_trazabilidad: idTrazabilidad });
           }, 1800);
         } catch (eFallback) {
           status.className = "status-msg status-error";
@@ -862,8 +1337,14 @@ ${tags.join(" ")}`;
         },
         body: JSON.stringify(payload)
       })
-        .then(() => {
-          finalizarEnvioExitoso();
+        .then(res => res.text())
+        .then(txt => {
+          let parsed = null;
+          try { parsed = JSON.parse(txt); } catch (e) {}
+          if (parsed && parsed.success === false) {
+            throw new Error(parsed.error || "ERROR EN EL SERVIDOR");
+          }
+          finalizarEnvioExitoso(parsed);
         })
         .catch((err) => {
           console.warn("Fetch directo no completado (posible bloqueo CORS o file://), usando respaldo de envío:", err);
