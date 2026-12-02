@@ -484,3 +484,323 @@ textarea {
   color: var(--text-muted);
   margin-top: 4px;
 }
+
+/* =========================================================
+   TRAZABILIDAD, STOCK EN VIVO Y PRESETS RÁPIDOS
+   ========================================================= */
+.trace-panel-wrapper {
+  margin-bottom: 16px;
+}
+
+.trace-toggle-btn {
+  width: 100%;
+  background: linear-gradient(135deg, #0f172a, #1e293b);
+  color: #ffffff;
+  border: none;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: opacity 0.2s ease;
+}
+
+.trace-toggle-btn:hover {
+  opacity: 0.94;
+}
+
+.trace-panel-body {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  padding: 12px;
+  margin-top: -4px;
+}
+
+.trace-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.trace-tab-btn {
+  flex: 1;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trace-tab-btn.active {
+  background: var(--primary-color);
+  color: #ffffff;
+  border-color: var(--primary-color);
+}
+
+.trace-refresh-btn {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trace-list {
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trace-item {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.trace-item-info {
+  flex: 1;
+  line-height: 1.35;
+}
+
+.trace-item-title {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.trace-item-sub {
+  color: #475569;
+  font-size: 0.74rem;
+}
+
+.trace-stock-badge {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.stock-ok { background: #dcfce7; color: #166534; }
+.stock-low { background: #fef3c7; color: #92400e; }
+.stock-empty { background: #fee2e2; color: #991b1b; }
+
+.btn-quick-move {
+  background: #2563eb;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-quick-move:hover {
+  background: #1d4ed8;
+}
+
+/* Swap Origen <-> Destino */
+.flow-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.btn-swap {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-swap:hover {
+  background: #bae6fd;
+}
+
+/* Presets rápidos de cantidad */
+.qty-presets {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-qty-preset {
+  flex: 1;
+  min-width: 44px;
+  padding: 6px 8px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #1e293b;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-qty-preset:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1e40af;
+}
+
+/* Indicador de Stock en vivo */
+.stock-hint {
+  margin-top: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+  display: none;
+}
+
+.stock-hint.warn {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+
+/* Fila de acciones finales */
+.submit-actions-row {
+  display: flex;
+  gap: 10px;
+}
+
+.btn-clear {
+  background: #f3f4f6;
+  color: #374151;
+  border: 1px solid #d1d5db;
+  padding: 14px 16px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-clear:hover {
+  background: #e5e7eb;
+}
+
+@media (max-width: 480px) {
+  .submit-actions-row {
+    flex-direction: column-reverse;
+  }
+}
+
+/* Dashboard Mensual en WebApp */
+.dash-controls-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.dash-month-select {
+  flex: 1;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+.dash-kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dash-kpi-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  text-align: center;
+}
+
+.dash-kpi-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+
+.dash-kpi-value {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.dash-kpi-value.ok { color: #059669; }
+.dash-kpi-value.blue { color: #1d4ed8; }
+
+.dash-table-wrap {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.dash-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+}
+
+.dash-table th {
+  position: sticky;
+  top: 0;
+  background: #1e293b;
+  color: #ffffff;
+  padding: 7px 6px;
+  text-align: left;
+  font-weight: 700;
+}
+
+.dash-table th.num,
+.dash-table td.num {
+  text-align: center;
+}
+
+.dash-table td {
+  padding: 7px 6px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.dash-table tr:nth-child(even) {
+  background: #f8fafc;
+}
