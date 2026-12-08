@@ -77,7 +77,9 @@ function doGet(e) {
     }
 
     if (action === "trazabilidad" || action === "stock") {
-      return createJsonResponse(obtenerResumenTrazabilidad());
+      var desde = (e && e.parameter && e.parameter.desde) ? String(e.parameter.desde).trim() : "";
+      var hasta = (e && e.parameter && e.parameter.hasta) ? String(e.parameter.hasta).trim() : "";
+      return createJsonResponse(obtenerResumenTrazabilidad(desde, hasta));
     }
 
     if (action === "buscar") {
@@ -844,18 +846,39 @@ function obtenerPendientes(ss) {
   return pendientes;
 }
 
-function obtenerResumenTrazabilidad() {
+function extraerFechaDia(fechaReporte, marcaTemporal, tz) {
+  if (fechaReporte) {
+    if (Object.prototype.toString.call(fechaReporte) === "[object Date]" && !isNaN(fechaReporte.getTime())) {
+      return Utilities.formatDate(fechaReporte, tz, "yyyy-MM-dd");
+    }
+    var m = String(fechaReporte).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[1] + "-" + m[2] + "-" + m[3];
+  }
+  if (marcaTemporal && Object.prototype.toString.call(marcaTemporal) === "[object Date]" && !isNaN(marcaTemporal.getTime())) {
+    return Utilities.formatDate(marcaTemporal, tz, "yyyy-MM-dd");
+  }
+  return Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
+}
+
+function obtenerResumenTrazabilidad(desdeParam, hastaParam) {
   var ss = getOrCreateSpreadsheet();
   if (!ss) return { success: false, error: "No se pudo abrir el Spreadsheet." };
 
   var tz = Session.getScriptTimeZone() || "America/Caracas";
-  var mesActual = Utilities.formatDate(new Date(), tz, "yyyy-MM");
+  var hoy = new Date();
+  var mesActual = Utilities.formatDate(hoy, tz, "yyyy-MM");
+  var primerDiaMes = mesActual + "-01";
+  var hoyStr = Utilities.formatDate(hoy, tz, "yyyy-MM-dd");
+  var filtroDesde = (desdeParam && /^\d{4}-\d{2}-\d{2}$/.test(desdeParam)) ? desdeParam : primerDiaMes;
+  var filtroHasta = (hastaParam && /^\d{4}-\d{2}-\d{2}$/.test(hastaParam)) ? hastaParam : hoyStr;
+
   var mesesSet = {};
   mesesSet[mesActual] = true;
 
   var stockMap = {};
   var stockAreaUnitMap = {}; // ubicacion||unidad -> { ubicacion, unidad, entradas, salidas }
   var mensualMap = {}; // mesKey -> { ubicacion||unidad: { ubicacion, unidad, recibido, enviado } }
+  var rangoMap = {}; // ubicacion||unidad -> { ubicacion, unidad, recibido, enviado }
   var unidadesSet = { "RESMAS": true };
   var ultimosHojas = [];
   var sheetHojas = ss.getSheetByName("CONTROL HOJAS");
@@ -885,7 +908,9 @@ function obtenerResumenTrazabilidad() {
       var unidad = (iUnid >= 0 && row[iUnid]) ? toUpperSafe(row[iUnid]) : "RESMAS";
       var cant = iCant >= 0 ? toNumericSafe(row[iCant], 0) : 0;
       var mov = iMov >= 0 ? toUpperSafe(row[iMov]) : "";
-      var mesKey = extraerMesClave(iFecha >= 0 ? row[iFecha] : "", iMarca >= 0 ? row[iMarca] : "", tz);
+      var fechaDia = extraerFechaDia(iFecha >= 0 ? row[iFecha] : "", iMarca >= 0 ? row[iMarca] : "", tz);
+      var mesKey = fechaDia.slice(0, 7);
+      var enRango = (fechaDia >= filtroDesde && fechaDia <= filtroHasta);
 
       if (!tipoHoja || cant <= 0) continue;
 
@@ -910,6 +935,13 @@ function obtenerResumenTrazabilidad() {
           mensualMap[mesKey][keyAU_Dest] = { ubicacion: dest, unidad: unidad, recibido: 0, enviado: 0 };
         }
         mensualMap[mesKey][keyAU_Dest].recibido += cant;
+
+        if (enRango) {
+          if (!rangoMap[keyAU_Dest]) {
+            rangoMap[keyAU_Dest] = { ubicacion: dest, unidad: unidad, recibido: 0, enviado: 0 };
+          }
+          rangoMap[keyAU_Dest].recibido += cant;
+        }
       }
 
       if (esUbicacionAlmacenable(orig)) {
@@ -929,6 +961,13 @@ function obtenerResumenTrazabilidad() {
           mensualMap[mesKey][keyAU_Orig] = { ubicacion: orig, unidad: unidad, recibido: 0, enviado: 0 };
         }
         mensualMap[mesKey][keyAU_Orig].enviado += cant;
+
+        if (enRango) {
+          if (!rangoMap[keyAU_Orig]) {
+            rangoMap[keyAU_Orig] = { ubicacion: orig, unidad: unidad, recibido: 0, enviado: 0 };
+          }
+          rangoMap[keyAU_Orig].enviado += cant;
+        }
       }
 
       ultimosHojas.push({
@@ -1029,14 +1068,41 @@ function obtenerResumenTrazabilidad() {
     movimientos = ultimosHojas.slice(-15).reverse();
   }
 
+  var resumenRango = [];
+  var unionRango = {};
+  var rk1 = Object.keys(rangoMap);
+  for (var ir1 = 0; ir1 < rk1.length; ir1++) unionRango[rk1[ir1]] = true;
+  for (var ir2 = 0; ir2 < auKeys.length; ir2++) unionRango[auKeys[ir2]] = true;
+
+  var todasRangoKeys = Object.keys(unionRango).sort();
+  for (var ur = 0; ur < todasRangoKeys.length; ur++) {
+    var kr = todasRangoKeys[ur];
+    var pr = kr.split("||");
+    var recR = rangoMap[kr] ? rangoMap[kr].recibido : 0;
+    var envR = rangoMap[kr] ? rangoMap[kr].enviado : 0;
+    var dispR = stockAreaUnitMap[kr] ? (stockAreaUnitMap[kr].entradas - stockAreaUnitMap[kr].salidas) : 0;
+    if (recR > 0 || envR > 0 || dispR !== 0) {
+      resumenRango.push({
+        ubicacion: pr[0],
+        unidad: pr[1] || "RESMAS",
+        recibido: recR,
+        enviado: envR,
+        disponible: dispR
+      });
+    }
+  }
+
   return {
     success: true,
     mes_actual: mesActual,
+    filtro_desde: filtroDesde,
+    filtro_hasta: filtroHasta,
     meses_disponibles: mesesOrdenados,
     unidades_disponibles: Object.keys(unidadesSet),
     stock_hojas: stockLista,
     stock_por_area: stockPorArea,
     consumo_mensual: consumoMensual,
+    resumen_rango: resumenRango,
     ultimos_movimientos: movimientos,
     pendientes: obtenerPendientes(ss),
     actualizado: new Date().toISOString()

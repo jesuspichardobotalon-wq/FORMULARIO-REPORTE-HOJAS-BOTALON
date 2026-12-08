@@ -38,12 +38,18 @@
           <div id="traceDashView">
             <div class="dash-controls-row">
               <label for="dashMesSelect" style="margin:0; font-size:0.75rem; white-space:nowrap;">📅 MES:</label>
-              <select id="dashMesSelect" class="dash-month-select" onchange="renderizarDashboardMensual()"></select>
+              <select id="dashMesSelect" class="dash-month-select" onchange="aplicarMesARango()"></select>
               <select id="dashUnidadSelect" class="dash-month-select" style="max-width: 120px;" onchange="renderizarDashboardMensual()">
                 <option value="RESMAS" selected>RESMAS</option>
                 <option value="PAQUETES">PAQUETES</option>
                 <option value="HOJAS SUELTAS">HOJAS SUELTAS</option>
               </select>
+            </div>
+            <div class="dash-controls-row">
+              <input type="date" id="dashFechaDesde" class="dash-month-select" title="FECHA DESDE">
+              <span style="font-size:0.75rem; font-weight:700; color:#64748b;">A</span>
+              <input type="date" id="dashFechaHasta" class="dash-month-select" title="FECHA HASTA">
+              <button type="button" class="btn-search" style="padding:7px 10px;" onclick="cargarTrazabilidad(true)">🔍 FILTRAR</button>
             </div>
             <div class="dash-kpi-grid">
               <div class="dash-kpi-card">
@@ -51,7 +57,7 @@
                 <div id="dashKpiDisponible" class="dash-kpi-value ok">0 RESMAS</div>
               </div>
               <div class="dash-kpi-card">
-                <div class="dash-kpi-label">ENTREGADO / RECIBIDO EN EL MES</div>
+                <div class="dash-kpi-label">ENTREGADO / RECIBIDO EN RANGO</div>
                 <div id="dashKpiMes" class="dash-kpi-value blue">0 RESMAS</div>
               </div>
             </div>
@@ -490,6 +496,7 @@
     let movimientosCache = [];
     let pendientesCache = [];
     let consumoMensualCache = {};
+    let resumenRangoCache = [];
     let mesesDisponiblesCache = [];
 
     function setFechaActual() {
@@ -713,6 +720,24 @@
       return mesKey;
     }
 
+    function aplicarMesARango() {
+      const selMes = document.getElementById("dashMesSelect");
+      if (!selMes || !selMes.value) return;
+      const partes = selMes.value.split("-");
+      if (partes.length !== 2) return;
+      const anio = parseInt(partes[0], 10);
+      const mes = parseInt(partes[1], 10);
+      const ultimoDia = new Date(anio, mes, 0).getDate();
+      const pad = (n) => String(n).padStart(2, '0');
+
+      const elDesde = document.getElementById("dashFechaDesde");
+      const elHasta = document.getElementById("dashFechaHasta");
+      if (elDesde) elDesde.value = `${anio}-${pad(mes)}-01`;
+      if (elHasta) elHasta.value = `${anio}-${pad(mes)}-${pad(ultimoDia)}`;
+
+      cargarTrazabilidad(true);
+    }
+
     function cargarTrazabilidad(mostrarCargando) {
       const dashContainer = document.getElementById("dashTablaContainer");
       const stockList = document.getElementById("traceStockList");
@@ -720,7 +745,13 @@
         dashContainer.innerHTML = '<div class="trace-item"><div class="trace-item-sub">ACTUALIZANDO DASHBOARD DEL GOOGLE SHEET...</div></div>';
       }
 
-      fetch(SCRIPT_URL + "?action=trazabilidad")
+      const desde = getVal("dashFechaDesde", "");
+      const hasta = getVal("dashFechaHasta", "");
+      let url = SCRIPT_URL + "?action=trazabilidad";
+      if (desde) url += "&desde=" + encodeURIComponent(desde);
+      if (hasta) url += "&hasta=" + encodeURIComponent(hasta);
+
+      fetch(url)
         .then(r => r.json())
         .then(data => {
           if (!data || !data.success) return;
@@ -728,7 +759,13 @@
           movimientosCache = Array.isArray(data.ultimos_movimientos) ? data.ultimos_movimientos : [];
           pendientesCache = Array.isArray(data.pendientes) ? data.pendientes : [];
           consumoMensualCache = data.consumo_mensual || {};
+          resumenRangoCache = Array.isArray(data.resumen_rango) ? data.resumen_rango : [];
           mesesDisponiblesCache = Array.isArray(data.meses_disponibles) ? data.meses_disponibles : [];
+
+          const elDesde = document.getElementById("dashFechaDesde");
+          const elHasta = document.getElementById("dashFechaHasta");
+          if (elDesde && !elDesde.value && data.filtro_desde) elDesde.value = data.filtro_desde;
+          if (elHasta && !elHasta.value && data.filtro_hasta) elHasta.value = data.filtro_hasta;
 
           const selMes = document.getElementById("dashMesSelect");
           if (selMes) {
@@ -761,16 +798,14 @@
     }
 
     function renderizarDashboardMensual() {
-      const selMes = document.getElementById("dashMesSelect");
       const selUnid = document.getElementById("dashUnidadSelect");
       const cont = document.getElementById("dashTablaContainer");
       const kpiDisp = document.getElementById("dashKpiDisponible");
       const kpiMes = document.getElementById("dashKpiMes");
-      if (!cont || !selMes) return;
+      if (!cont) return;
 
-      const mes = selMes.value;
       const unidadFiltro = selUnid ? selUnid.value : "RESMAS";
-      const filas = (consumoMensualCache[mes] || []).filter(f => (f.unidad || "RESMAS") === unidadFiltro);
+      const filas = (resumenRangoCache || []).filter(f => (f.unidad || "RESMAS") === unidadFiltro);
 
       let totalDisponible = 0;
       let totalMes = 0;
@@ -783,7 +818,7 @@
       if (kpiMes) kpiMes.textContent = `${totalMes} ${unidadFiltro}`;
 
       if (filas.length === 0) {
-        cont.innerHTML = `<div class="trace-item"><div class="trace-item-sub">SIN MOVIMIENTOS DE ${escapeDom(unidadFiltro)} REGISTRADOS EN ESTE MES.</div></div>`;
+        cont.innerHTML = `<div class="trace-item"><div class="trace-item-sub">SIN MOVIMIENTOS DE ${escapeDom(unidadFiltro)} EN EL RANGO DE FECHAS SELECCIONADO.</div></div>`;
         return;
       }
 
