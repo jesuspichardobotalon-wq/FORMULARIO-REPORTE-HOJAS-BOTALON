@@ -92,6 +92,11 @@ function doGet(e) {
       return createJsonResponse({ success: true, mensaje: "Resumen enviado a Telegram", detalle: resEnvio });
     }
 
+    if (action === "reiniciar_hojas") {
+      var resReinicio = reiniciarYCargarHojasHoy();
+      return createJsonResponse(resReinicio);
+    }
+
     return createJsonResponse({
       status: "activo",
       sistema: "EL BOTALÓN - Servidor de Reportes y Trazabilidad",
@@ -780,10 +785,25 @@ function registrarEnTrazabilidadGlobal(data, tipo, nombreModulo) {
 
 function esUbicacionAlmacenable(ubicacion) {
   var u = toUpperSafe(ubicacion);
-  if (!u || u === "N/A" || u === "PROVEEDOR / COMPRA") {
+  if (!u || u === "N/A" || u === "INGRESO INICIAL" || u === "ENTREGA INICIAL" || u === "PROVEEDOR / COMPRA") {
     return false;
   }
   return true;
+}
+
+function getUbicacionesOficiales() {
+  var lista = [
+    "ALMACÉN GALPÓN 6",
+    "ALMACÉN GALPÓN 5",
+    "SERVIDOR",
+    "GALPÓN 6 PCL",
+    "COMPRAS",
+    "DESPACHO"
+  ];
+  for (var g = 1; g <= 15; g++) {
+    lista.push("GALPÓN " + g);
+  }
+  return lista;
 }
 
 function extraerMesClave(fechaReporte, marcaTemporal, tz) {
@@ -1510,10 +1530,7 @@ function crearPestanaStockHojas(ss) {
   headerRange.setHorizontalAlignment("center");
   sheetStock.setFrozenRows(1);
 
-  var ubicaciones = ["ALMACÉN CENTRAL", "OFICINA ARAURE"];
-  for (var g = 1; g <= 15; g++) {
-    ubicaciones.push("GALPÓN " + g);
-  }
+  var ubicaciones = getUbicacionesOficiales();
 
   var tiposHoja = [
     "HOJA BLANCA CARTA",
@@ -1586,10 +1603,10 @@ function construirDashboardSheet(ss) {
   sheetDash.getRange("B3").setFormula("=YEAR(TODAY())").setFontWeight("bold").setHorizontalAlignment("center").setBackground("#dbeafe").setFontColor("#1e3a8a");
 
   sheetDash.getRange("D3:E3").merge().setValue("📦 DISPONIBLE TOTAL (RESMAS):").setFontWeight("bold").setBackground("#ecfdf5").setFontColor("#065f46");
-  sheetDash.getRange("F3").setFormula("=P24").setFontWeight("bold").setHorizontalAlignment("center").setBackground("#dcfce7").setFontColor("#166534");
+  sheetDash.getRange("F3").setFormula("=P28").setFontWeight("bold").setHorizontalAlignment("center").setBackground("#dcfce7").setFontColor("#166534");
 
   sheetDash.getRange("H3:J3").merge().setValue("📄 ENTREGADO EN EL AÑO (RESMAS):").setFontWeight("bold").setBackground("#eff6ff").setFontColor("#1e40af");
-  sheetDash.getRange("K3").setFormula("=N24").setFontWeight("bold").setHorizontalAlignment("center").setBackground("#dbeafe").setFontColor("#1e3a8a");
+  sheetDash.getRange("K3").setFormula("=N28").setFontWeight("bold").setHorizontalAlignment("center").setBackground("#dbeafe").setFontColor("#1e3a8a");
 
   sheetDash.getRange("M3:O3").merge().setValue("🔄 MOVIMIENTOS HOJAS:").setFontWeight("bold").setBackground("#f8fafc");
   sheetDash.getRange("P3").setFormula("=COUNTA('CONTROL HOJAS'!A2:A)").setFontWeight("bold").setHorizontalAlignment("center").setBackground("#e2e8f0");
@@ -1606,10 +1623,7 @@ function construirDashboardSheet(ss) {
   sheetDash.getRange(6, 1, 1, headersMensual.length).setValues([headersMensual])
     .setBackground("#1e293b").setFontColor("#ffffff").setFontWeight("bold").setHorizontalAlignment("center");
 
-  var ubicaciones = ["ALMACÉN CENTRAL", "OFICINA ARAURE"];
-  for (var g = 1; g <= 15; g++) {
-    ubicaciones.push("GALPÓN " + g);
-  }
+  var ubicaciones = getUbicacionesOficiales();
 
   var tablaRows = [];
   for (var u = 0; u < ubicaciones.length; u++) {
@@ -1641,45 +1655,47 @@ function construirDashboardSheet(ss) {
   sheetDash.getRange(7, 16, tablaRows.length, 1).setFontWeight("bold").setBackground("#dcfce7");
   sheetDash.getRange(7, 17, tablaRows.length, 1).setHorizontalAlignment("center");
 
-  // Fila Total General (Fila 24)
+  // Fila Total General (Fila 28)
+  var totalRowNum = 7 + ubicaciones.length;
   var totalRow = ["TOTAL GENERAL"];
   for (var col = 2; col <= 16; col++) {
     var colLet = columnIndexToLetter(col);
-    totalRow.push("=SUM(" + colLet + "7:" + colLet + "23)");
+    totalRow.push("=SUM(" + colLet + "7:" + colLet + (totalRowNum - 1) + ")");
   }
   totalRow.push("");
-  sheetDash.getRange(24, 1, 1, headersMensual.length).setValues([totalRow])
+  sheetDash.getRange(totalRowNum, 1, 1, headersMensual.length).setValues([totalRow])
     .setBackground("#e2e8f0").setFontWeight("bold").setHorizontalAlignment("center").setNumberFormat("0");
-  sheetDash.getRange(24, 1).setHorizontalAlignment("left");
+  sheetDash.getRange(totalRowNum, 1).setHorizontalAlignment("left");
 
-  // Resumen Operativo General (Col A-B desde fila 26)
-  sheetDash.getRange("A26:B26").merge().setValue("⚠️ INCIDENCIAS Y AVERÍAS").setBackground("#dc2626").setFontColor("#ffffff").setFontWeight("bold");
-  sheetDash.getRange("A27").setValue("INCIDENCIAS PENDIENTES / ABIERTAS:");
-  sheetDash.getRange("B27").setFormula("=COUNTIF('INCIDENCIAS'!H2:H, \"*PENDIENTE*\")+COUNTIF('INCIDENCIAS'!H2:H, \"*ABIERTA*\")");
-  sheetDash.getRange("A28").setValue("TOTAL INCIDENCIAS REGISTRADAS:");
-  sheetDash.getRange("B28").setFormula("=COUNTA('INCIDENCIAS'!A2:A)");
+  // Resumen Operativo General (Col A-B desde fila 30)
+  var rOp = totalRowNum + 2;
+  sheetDash.getRange("A" + rOp + ":B" + rOp).merge().setValue("⚠️ INCIDENCIAS Y AVERÍAS").setBackground("#dc2626").setFontColor("#ffffff").setFontWeight("bold");
+  sheetDash.getRange("A" + (rOp + 1)).setValue("INCIDENCIAS PENDIENTES / ABIERTAS:");
+  sheetDash.getRange("B" + (rOp + 1)).setFormula("=COUNTIF('INCIDENCIAS'!H2:H, \"*PENDIENTE*\")+COUNTIF('INCIDENCIAS'!H2:H, \"*ABIERTA*\")");
+  sheetDash.getRange("A" + (rOp + 2)).setValue("TOTAL INCIDENCIAS REGISTRADAS:");
+  sheetDash.getRange("B" + (rOp + 2)).setFormula("=COUNTA('INCIDENCIAS'!A2:A)");
 
-  sheetDash.getRange("A30:B30").merge().setValue("📋 ASIGNACIONES Y OPERACIONES").setBackground("#d97706").setFontColor("#ffffff").setFontWeight("bold");
-  sheetDash.getRange("A31").setValue("ASIGNACIONES PENDIENTES:");
-  sheetDash.getRange("B31").setFormula("=COUNTIF('ASIGNACIONES'!G2:G, \"*PENDIENTE*\")");
-  sheetDash.getRange("A32").setValue("TOTAL TRASLADOS Y ENVÍOS:");
-  sheetDash.getRange("B32").setFormula("=COUNTA('TRASLADOS Y ENVÍOS'!A2:A)");
-  sheetDash.getRange("A33").setValue("TOTAL JORNADAS SOPORTE:");
-  sheetDash.getRange("B33").setFormula("=COUNTA('SOPORTE DIARIO'!A2:A)");
-  sheetDash.getRange("A34").setValue("TOTAL EVENTOS TRAZADOS:");
-  sheetDash.getRange("B34").setFormula("=COUNTA('TRAZABILIDAD GLOBAL'!A2:A)");
-  sheetDash.getRange("B27:B34").setFontWeight("bold").setHorizontalAlignment("center");
+  sheetDash.getRange("A" + (rOp + 4) + ":B" + (rOp + 4)).merge().setValue("📋 ASIGNACIONES Y OPERACIONES").setBackground("#d97706").setFontColor("#ffffff").setFontWeight("bold");
+  sheetDash.getRange("A" + (rOp + 5)).setValue("ASIGNACIONES PENDIENTES:");
+  sheetDash.getRange("B" + (rOp + 5)).setFormula("=COUNTIF('ASIGNACIONES'!G2:G, \"*PENDIENTE*\")");
+  sheetDash.getRange("A" + (rOp + 6)).setValue("TOTAL TRASLADOS Y ENVÍOS:");
+  sheetDash.getRange("B" + (rOp + 6)).setFormula("=COUNTA('TRASLADOS Y ENVÍOS'!A2:A)");
+  sheetDash.getRange("A" + (rOp + 7)).setValue("TOTAL JORNADAS SOPORTE:");
+  sheetDash.getRange("B" + (rOp + 7)).setFormula("=COUNTA('SOPORTE DIARIO'!A2:A)");
+  sheetDash.getRange("A" + (rOp + 8)).setValue("TOTAL EVENTOS TRAZADOS:");
+  sheetDash.getRange("B" + (rOp + 8)).setFormula("=COUNTA('TRAZABILIDAD GLOBAL'!A2:A)");
+  sheetDash.getRange("B" + (rOp + 1) + ":B" + (rOp + 8)).setFontWeight("bold").setHorizontalAlignment("center");
 
   // Gráfico de Barras: Consumo Anual vs Disponible Actual por Galpón
   try {
     var chart = sheetDash.newChart()
       .setChartType(Charts.ChartType.COLUMN)
-      .addRange(sheetDash.getRange("A6:A23"))
-      .addRange(sheetDash.getRange("N6:N23"))
-      .addRange(sheetDash.getRange("P6:P23"))
+      .addRange(sheetDash.getRange("A6:A" + (totalRowNum - 1)))
+      .addRange(sheetDash.getRange("N6:N" + (totalRowNum - 1)))
+      .addRange(sheetDash.getRange("P6:P" + (totalRowNum - 1)))
       .setOption("title", "CONSUMO ANUAL VS STOCK DISPONIBLE POR ÁREA (RESMAS)")
       .setOption("legend", { position: "top" })
-      .setPosition(26, 4, 0, 0)
+      .setPosition(rOp, 4, 0, 0)
       .setOption("width", 760)
       .setOption("height", 320)
       .build();
@@ -1718,4 +1734,82 @@ function crearEstructuraCompletaDeGoogleSheets() {
   construirDashboardSheet(ss);
 
   Logger.log("✅ TODAS LAS PESTAÑAS, STOCK HOJAS, TRAZABILIDAD GLOBAL Y DASHBOARD HAN SIDO CREADOS CON ÉXITO: " + ss.getUrl());
+}
+
+/**
+ * Limpia la base de datos de CONTROL HOJAS (y sus registros en TRAZABILIDAD GLOBAL)
+ * y carga el inventario inicial de hoy (2026-12-29) con las 60 resmas en ALMACÉN GALPÓN 6
+ * y las entregas realizadas hacia las demás áreas.
+ */
+function reiniciarYCargarHojasHoy() {
+  var ss = getOrCreateSpreadsheet();
+  if (!ss) {
+    return { success: false, error: "No se pudo abrir el Spreadsheet." };
+  }
+
+  // Asegurar pestañas y encabezados actualizados
+  var esquemaHojas = getEsquemaPorTipo("CONTROL_HOJAS");
+  var shHojas = asegurarEncabezadosPestana(ss, esquemaHojas.nombre, esquemaHojas.headers, esquemaHojas.color);
+  if (shHojas.getLastRow() > 1) {
+    shHojas.deleteRows(2, shHojas.getLastRow() - 1);
+  }
+
+  // Limpiar solo las filas de CONTROL HOJAS en TRAZABILIDAD GLOBAL
+  var esquemaGlobal = getEsquemaPorTipo("TRAZABILIDAD_GLOBAL");
+  var shGlobal = asegurarEncabezadosPestana(ss, esquemaGlobal.nombre, esquemaGlobal.headers, esquemaGlobal.color);
+  if (shGlobal.getLastRow() > 1) {
+    var gData = shGlobal.getDataRange().getValues();
+    var gHdr = gData[0].map(function (h) { return toUpperSafe(h); });
+    var iMod = gHdr.indexOf("MÓDULO");
+    if (iMod >= 0) {
+      for (var r = gData.length - 1; r >= 1; r--) {
+        if (toUpperSafe(gData[r][iMod]) === "CONTROL HOJAS") {
+          shGlobal.deleteRow(r + 1);
+        }
+      }
+    }
+  }
+
+  var tz = Session.getScriptTimeZone() || "America/Caracas";
+  var fechaHoy = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm");
+
+  var movimientosIniciales = [
+    { origen: "INGRESO INICIAL", destino: "ALMACÉN GALPÓN 6", cantidad: 60, nota: "ENTREGA INICIAL DE 60 RESMAS DE PÁGINAS BLANCAS" },
+    { origen: "ALMACÉN GALPÓN 6", destino: "GALPÓN 12", cantidad: 1, nota: "ENTREGA DESDE ALMACÉN GALPÓN 6" },
+    { origen: "ALMACÉN GALPÓN 6", destino: "GALPÓN 6 PCL", cantidad: 1, nota: "ENTREGA DESDE ALMACÉN GALPÓN 6" },
+    { origen: "ALMACÉN GALPÓN 6", destino: "COMPRAS", cantidad: 1, nota: "ENTREGA DESDE ALMACÉN GALPÓN 6" },
+    { origen: "ALMACÉN GALPÓN 6", destino: "DESPACHO", cantidad: 2, nota: "ENTREGA DESDE ALMACÉN GALPÓN 6" },
+    { origen: "ALMACÉN GALPÓN 6", destino: "ALMACÉN GALPÓN 5", cantidad: 4, nota: "ENTREGA DESDE ALMACÉN GALPÓN 6" }
+  ];
+
+  for (var i = 0; i < movimientosIniciales.length; i++) {
+    var mov = movimientosIniciales[i];
+    var registro = {
+      id_trazabilidad: generarIdTrazabilidad("CONTROL_HOJAS"),
+      tipo_reporte: "CONTROL_HOJAS",
+      fecha: fechaHoy,
+      responsable: "JESUS PICHARDO",
+      sede: "ARAURE",
+      hojas_movimiento: mov.origen === "INGRESO INICIAL" ? "INGRESO / RECEPCIÓN" : "TRASLADO / ENTREGA",
+      hojas_origen: mov.origen,
+      hojas_area: mov.destino,
+      hojas_tipo: "HOJA BLANCA CARTA",
+      hojas_unidad: "RESMAS",
+      hojas_cantidad: mov.cantidad,
+      hojas_lote: "CARG-2026-12-29",
+      hojas_nota: mov.nota,
+      drive_url: ""
+    };
+    registrarEnGoogleSheet(registro, "CONTROL_HOJAS", "CONTROL HOJAS");
+    registrarEnTrazabilidadGlobal(registro, "CONTROL_HOJAS", "CONTROL HOJAS");
+  }
+
+  crearPestanaStockHojas(ss);
+  construirDashboardSheet(ss);
+
+  Logger.log("✅ Base de hojas limpiada y 6 movimientos iniciales registrados. Quedan 51 resmas en ALMACÉN GALPÓN 6.");
+  return {
+    success: true,
+    mensaje: "Base de hojas limpiada y registros de hoy cargados (60 recibidas en ALMACÉN GALPÓN 6, 9 entregadas, 51 disponibles)."
+  };
 }

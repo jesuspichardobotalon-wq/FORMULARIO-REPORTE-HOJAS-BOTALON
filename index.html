@@ -528,27 +528,30 @@
         galpones.push(`GALPÓN ${i}`);
       }
 
+      const ubicacionesBase = [
+        "ALMACÉN GALPÓN 6",
+        "ALMACÉN GALPÓN 5",
+        "SERVIDOR",
+        "GALPÓN 6 PCL",
+        "COMPRAS",
+        "DESPACHO",
+        ...galpones
+      ];
+
       const presets = {
         origen: [
           { v: "", t: "SELECCIONE ORIGEN..." },
-          { v: "PROVEEDOR / COMPRA", t: "PROVEEDOR / COMPRA" },
-          { v: "ALMACÉN CENTRAL", t: "ALMACÉN CENTRAL" },
-          { v: "OFICINA ARAURE", t: "OFICINA ARAURE" },
-          ...galpones.map(g => ({ v: g, t: g })),
+          ...ubicacionesBase.map(u => ({ v: u, t: u })),
           { v: "OTRO", t: "OTRO ORIGEN (ESPECIFICAR)" }
         ],
         destino: [
           { v: "", t: "SELECCIONE DESTINO..." },
-          { v: "ALMACÉN CENTRAL", t: "ALMACÉN CENTRAL" },
-          { v: "OFICINA ARAURE", t: "OFICINA ARAURE" },
-          ...galpones.map(g => ({ v: g, t: g })),
+          ...ubicacionesBase.map(u => ({ v: u, t: u })),
           { v: "OTRO", t: "OTRO DESTINO (ESPECIFICAR)" }
         ],
         area: [
           { v: "", t: "SELECCIONE GALPÓN / ÁREA..." },
-          { v: "ALMACÉN CENTRAL", t: "ALMACÉN CENTRAL" },
-          { v: "OFICINA ARAURE", t: "OFICINA ARAURE" },
-          ...galpones.map(g => ({ v: g, t: g })),
+          ...ubicacionesBase.map(u => ({ v: u, t: u })),
           { v: "OTRO", t: "OTRA ÁREA" }
         ]
       };
