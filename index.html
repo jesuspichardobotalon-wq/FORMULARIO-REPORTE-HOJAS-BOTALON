@@ -525,14 +525,18 @@
     function poblarSelectsUbicacion() {
       const galpones = [];
       for (let i = 1; i <= 15; i++) {
-        galpones.push(`GALPÓN ${i}`);
+        if (i === 6) {
+          galpones.push("GALPÓN 6 PCL");
+        } else {
+          galpones.push(`GALPÓN ${i}`);
+        }
       }
 
       const ubicacionesBase = [
         "ALMACÉN GALPÓN 6",
         "ALMACÉN GALPÓN 5",
         "SERVIDOR",
-        "GALPÓN 6 PCL",
+        "SSL",
         "COMPRAS",
         "DESPACHO",
         ...galpones

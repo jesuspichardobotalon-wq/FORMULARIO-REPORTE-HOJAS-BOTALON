@@ -906,3 +906,95 @@ textarea {
   background: #fef3c7;
   color: #92400e;
 }
+
+/* =========================================================
+   AJUSTES RESPONSIVE PARA MÓVILES Y TELEGRAM MINI APP
+   ========================================================= */
+@media (max-width: 520px) {
+  body {
+    padding: 8px;
+  }
+
+  .container {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .header h2 {
+    font-size: 1.15rem;
+  }
+
+  .trace-tabs {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .trace-tab-btn {
+    flex: 1 1 40%;
+    font-size: 0.72rem;
+    padding: 7px 6px;
+  }
+
+  .trace-refresh-btn {
+    flex: 0 0 auto;
+    padding: 7px 10px;
+  }
+
+  .dash-controls-row {
+    flex-wrap: wrap;
+  }
+
+  .dash-controls-row .dash-month-select {
+    min-width: 110px;
+    max-width: 100% !important;
+  }
+
+  .dash-controls-row .btn-search {
+    width: 100%;
+    padding: 8px;
+  }
+
+  .dash-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dash-table-wrap {
+    overflow-x: auto;
+  }
+
+  .dash-table {
+    min-width: 310px;
+    font-size: 0.72rem;
+  }
+
+  .trace-item {
+    flex-wrap: wrap;
+  }
+
+  .search-row {
+    flex-direction: column;
+  }
+
+  .btn-search {
+    padding: 8px 12px;
+  }
+
+  .pend-actions {
+    flex-direction: column;
+  }
+
+  .qty-presets {
+    gap: 5px;
+  }
+
+  .btn-qty-preset {
+    min-width: 0;
+    padding: 7px 4px;
+    font-size: 0.74rem;
+  }
+
+  .flow-header-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}

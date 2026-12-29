@@ -796,12 +796,16 @@ function getUbicacionesOficiales() {
     "ALMACÉN GALPÓN 6",
     "ALMACÉN GALPÓN 5",
     "SERVIDOR",
-    "GALPÓN 6 PCL",
+    "SSL",
     "COMPRAS",
     "DESPACHO"
   ];
   for (var g = 1; g <= 15; g++) {
-    lista.push("GALPÓN " + g);
+    if (g === 6) {
+      lista.push("GALPÓN 6 PCL");
+    } else {
+      lista.push("GALPÓN " + g);
+    }
   }
   return lista;
 }
