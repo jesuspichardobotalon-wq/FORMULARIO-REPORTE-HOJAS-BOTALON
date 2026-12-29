@@ -57,7 +57,7 @@
                 <div id="dashKpiDisponible" class="dash-kpi-value ok">0 RESMAS</div>
               </div>
               <div class="dash-kpi-card">
-                <div class="dash-kpi-label">ENTREGADO / RECIBIDO EN RANGO</div>
+                <div class="dash-kpi-label">REPARTIDO A ÁREAS EN RANGO</div>
                 <div id="dashKpiMes" class="dash-kpi-value blue">0 RESMAS</div>
               </div>
             </div>
@@ -815,14 +815,14 @@
       const filas = (resumenRangoCache || []).filter(f => (f.unidad || "RESMAS") === unidadFiltro);
 
       let totalDisponible = 0;
-      let totalMes = 0;
+      let totalRepartido = 0;
       filas.forEach(f => {
         totalDisponible += (f.disponible || 0);
-        totalMes += (f.recibido || 0);
+        totalRepartido += (f.enviado || 0);
       });
 
       if (kpiDisp) kpiDisp.textContent = `${totalDisponible} ${unidadFiltro}`;
-      if (kpiMes) kpiMes.textContent = `${totalMes} ${unidadFiltro}`;
+      if (kpiMes) kpiMes.textContent = `${totalRepartido} ${unidadFiltro}`;
 
       if (filas.length === 0) {
         cont.innerHTML = `<div class="trace-item"><div class="trace-item-sub">SIN MOVIMIENTOS DE ${escapeDom(unidadFiltro)} EN EL RANGO DE FECHAS SELECCIONADO.</div></div>`;
